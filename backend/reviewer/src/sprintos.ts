@@ -4,7 +4,7 @@ import type { Criterion } from "./chain.js";
 import { settings } from "./config.js";
 import type { Outcome } from "./db.js";
 import { titleOf, type Hackathon, type Project, type Stage } from "./prompt.js";
-import type { Confidence } from "./schema.js";
+import { weightedTotal, type Confidence } from "./schema.js";
 
 /**
  * SprintOS's public Review API as this service's model backend.
@@ -144,7 +144,13 @@ async function reviewOne(request: Request): Promise<Outcome> {
   return {
     status: "reviewed",
     review,
-    totalScore: criteria.reduce((total, c, i) => total + c.score * (request.criteria[i]?.weightBps ?? 0), 0),
+    /* Matched by criterion id, never by position: SprintOS returns the
+       criteria it could judge, in its own order, so zipping the two arrays
+       by index would hand one criterion another's weight the moment a
+       report comes back reordered or short. weightedTotal is the same
+       function the Anthropic-backed path uses through answer.ts, so both
+       backends produce a total the contract can be compared against. */
+    totalScore: weightedTotal(criteria, request.criteria),
   };
 }
 
