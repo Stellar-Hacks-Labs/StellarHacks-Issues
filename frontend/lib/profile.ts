@@ -29,6 +29,11 @@ export interface Profile {
   /** ISO 3166-1 alpha-2, or absent. The name is a display decision. */
   country: string | null;
   city: string | null;
+  /**
+   * When true, public pages omit the display name. The username and any linked
+   * address record stay; only the chosen name is withheld.
+   */
+  hideDisplayName: boolean;
 }
 
 /** The columns as the schema spells them, in one place because two queries use them. */
@@ -46,6 +51,7 @@ const COLUMNS = "id, username, display_name, bio, avatar_url, github_username, l
   location pair. A single step back to the original columns would drop a field
   that is certainly there to survive two that might not be.
 */
+const WITH_OPT_OUT = `${COLUMNS}, x_username, country, city, hide_display_name`;
 const WITH_LATER = `${COLUMNS}, x_username, country, city`;
 const WITH_X = `${COLUMNS}, x_username`;
 
@@ -72,17 +78,22 @@ async function read(
 ): Promise<Profile | null> {
   const answer = await db
     .from("profiles")
-    .select(WITH_LATER)
+    .select(WITH_OPT_OUT)
     .eq(column, value)
     .maybeSingle()
     .then((first) =>
       first.error === null
         ? first
-        : db.from("profiles").select(WITH_X).eq(column, value).maybeSingle(),
+        : db.from("profiles").select(WITH_LATER).eq(column, value).maybeSingle(),
     )
     .then((second) =>
       second.error === null
         ? second
+        : db.from("profiles").select(WITH_X).eq(column, value).maybeSingle(),
+    )
+    .then((third) =>
+      third.error === null
+        ? third
         : db.from("profiles").select(COLUMNS).eq(column, value).maybeSingle(),
     );
 
@@ -103,6 +114,7 @@ async function read(
     x: text(row["x_username"]),
     country: text(row["country"]),
     city: text(row["city"]),
+    hideDisplayName: row["hide_display_name"] === true,
   };
 }
 
@@ -134,6 +146,7 @@ export interface ProfileEdit {
   x: string;
   country: string;
   city: string;
+  hideDisplayName: boolean;
 }
 
 /** The first thing wrong with an edit, said the way the person would say it. */
@@ -180,9 +193,20 @@ export function whatIsWrong(edit: ProfileEdit): string | null {
  *
  * Order matters. What they typed beats what Google told us, which beats the
  * handle the trigger generated, because each step is more theirs than the one
- * after it.
+ * after it. An opt-out skips the display name on public surfaces while the
+ * address record stays.
  */
-export function nameOf(profile: Profile | null, fromProvider: string | null): string {
+export function nameOf(
+  profile: Profile | null,
+  fromProvider: string | null,
+  options: { public?: boolean } = {},
+): string {
+  const hide = options.public === true && profile?.hideDisplayName === true;
+
+  if (hide) {
+    return profile?.username ?? "Judge";
+  }
+
   return profile?.displayName ?? fromProvider ?? profile?.username ?? "Your account";
 }
 

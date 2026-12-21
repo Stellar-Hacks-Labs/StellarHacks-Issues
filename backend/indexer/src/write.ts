@@ -25,6 +25,7 @@ const tables = [
   ["scores", "contract_id,team_id,judge"],
   ["results", "contract_id,track,rank"],
   ["payments", "contract_id,track,rank,recipient"],
+  ["judge_actions", "contract_id,ledger,event_index"],
 ] as const satisfies readonly (readonly [keyof Projection, string])[];
 
 export async function apply(projection: Projection): Promise<void> {

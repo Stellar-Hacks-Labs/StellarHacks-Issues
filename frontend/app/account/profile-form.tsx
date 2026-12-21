@@ -167,6 +167,29 @@ export function ProfileForm({
         />
       </div>
 
+      {/*
+        Opt-out for the display name only. Linked wallets and the derived judge
+        or builder record stay public, because those are chain facts rather than
+        a name somebody typed.
+      */}
+      <label className="flex items-start gap-3 rounded-lg bg-paper p-4 ring-1 ring-rule">
+        <input
+          type="checkbox"
+          name="hideDisplayName"
+          defaultChecked={profile.hideDisplayName}
+          className="mt-1 size-4 shrink-0 accent-ink"
+        />
+        <span className="grid gap-1">
+          <span className="text-[0.9375rem] font-semibold text-ink">
+            Hide my display name on public pages
+          </span>
+          <span className="text-[0.875rem] leading-relaxed text-ink-soft">
+            Your username and any linked wallet addresses stay visible. Only the
+            display name is withheld.
+          </span>
+        </span>
+      </label>
+
       <div className="flex flex-wrap items-center gap-4">
         <CommitButton type="submit" disabled={saving}>
           {saving ? "Saving" : "Save profile"}

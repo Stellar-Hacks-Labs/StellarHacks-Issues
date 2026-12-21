@@ -51,6 +51,7 @@ export async function saveProfile(
     x: read(form, "x").replace(/^@/, ""),
     country: read(form, "country").toUpperCase(),
     city: read(form, "city"),
+    hideDisplayName: form.get("hideDisplayName") === "on",
   };
 
   const wrong = whatIsWrong(edit);
@@ -75,6 +76,7 @@ export async function saveProfile(
     x_username: blank(edit.x),
     country: blank(edit.country),
     city: blank(edit.city),
+    hide_display_name: edit.hideDisplayName,
   };
 
   /*
@@ -85,8 +87,19 @@ export async function saveProfile(
   */
   let { error } = await db.from("profiles").update(columns).eq("id", user.id);
 
+  if (error !== null && /hide_display_name/.test(error.message)) {
+    const { hide_display_name: _hide, ...withoutOptOut } = columns;
+    ({ error } = await db.from("profiles").update(withoutOptOut).eq("id", user.id));
+  }
+
   if (error !== null && /x_username|country|city/.test(error.message)) {
-    const { x_username: _x, country: _country, city: _city, ...rest } = columns;
+    const {
+      x_username: _x,
+      country: _country,
+      city: _city,
+      hide_display_name: _hide,
+      ...rest
+    } = columns;
     ({ error } = await db.from("profiles").update(rest).eq("id", user.id));
   }
 
