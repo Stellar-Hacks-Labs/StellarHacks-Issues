@@ -15,6 +15,7 @@ import {
   providerPicture,
   type Profile,
 } from "../../lib/profile";
+import { BrowserNotifications } from "./browser-notifications";
 import { NotificationPreferences } from "./notification-preferences";
 
 /**
@@ -37,6 +38,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Account() {
   const user = await currentUser();
+  const pushKey = process.env.WEB_PUSH_PUBLIC_KEY;
 
   /* One door, and it is `/login`. This page used to draw its own sign in form,
      which meant two surfaces could disagree about what signing in looks like
@@ -126,6 +128,7 @@ export default async function Account() {
 
           <Block title="Notifications">
             <NotificationPreferences enabled={preferences} />
+            {pushKey && <BrowserNotifications publicKey={pushKey} />}
           </Block>
 
           <Block title="Session">
