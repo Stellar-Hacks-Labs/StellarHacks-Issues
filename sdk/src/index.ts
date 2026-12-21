@@ -13,12 +13,30 @@
 
 export * as merkle from "./merkle.js";
 export {
+  CONTENT_DOMAIN,
+  CONTENT_LANGUAGES,
+  canonicalContent,
+  hashContent,
+  isContentLanguage,
+  resolveText,
+  type ContentLanguage,
+  type ContentVersion,
+  type LocalizedContent,
+  type ResolvedText,
+} from "./content.js";
+export {
   encode,
   hashConstitution,
   hashSubmissionMetadata,
   scorecardLeaf,
   ballotLeaf,
 } from "./hashing.js";
+export {
+  scorecardCommitment,
+  commitmentMatches,
+  randomSalt,
+  type Salt,
+} from "./strict.js";
 export {
   signScorecard,
   signedPayload,
@@ -57,6 +75,13 @@ export {
   surplusDestination,
   type SurplusRoute,
 } from "./surplus.js";
+export {
+  admitsToRanking,
+  labelFallback,
+  rankedUnderFallback,
+  scoresRequired,
+  type MissingJudgeFallback,
+} from "./fallback.js";
 export { toHex, fromHex } from "./hex.js";
 export { spec } from "./spec.js";
 export type { Digest } from "./merkle.js";

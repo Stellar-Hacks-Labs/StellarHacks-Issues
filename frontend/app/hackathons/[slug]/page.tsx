@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { ContentLanguage } from "./content-language";
 import { Details } from "./details";
 import { Entries } from "./entries";
 import { cardsOf } from "../../../lib/project";
@@ -12,7 +13,15 @@ import { Tabs } from "./tabs";
 import { tabFrom } from "./tab";
 import { countHackers } from "../../../lib/hackers";
 import { countSubmissions } from "../../../lib/submissions";
+import {
+  commitmentOf,
+  languageFrom,
+  loadContent,
+  resolveText,
+  resolveTrack,
+} from "../../../lib/content";
 import { findHackathon, type HackathonDetail } from "../../../lib/chain";
+import { standingOf } from "../../../lib/showcase/state";
 
 /**
  * One hackathon, as somebody with no account sees it.
@@ -39,18 +48,33 @@ export default async function Hackathon({
   params,
   searchParams,
 }: PageProps<"/hackathons/[slug]">) {
-  const [{ slug }, asked] = await Promise.all([params, searchParams]);
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   const hackathon = await findHackathon(slug);
 
   if (hackathon === null) {
     notFound();
   }
 
-  const at = tabFrom(asked["tab"]);
-  const [projects, hackers] = await Promise.all([
+  const at = tabFrom(query["tab"]);
+  const [projects, hackers, content] = await Promise.all([
     countSubmissions(hackathon.contract_id),
     countHackers(hackathon.contract_id),
+    loadContent(hackathon.contract_id, hackathon.description),
   ]);
+
+  /* `?lang=` picks the language of the organizer's text; without it the
+     authoritative one is shown. The interface has no language setting to defer
+     to yet, and guessing from the browser would show an event in a translation
+     nobody asked for. The fallback rules are in `lib/content.ts`. */
+  const asked = languageFrom(query["lang"]);
+  const shown = asked ?? content.authoritative;
+  const commitment = await commitmentOf(content, hackathon.rules?.metadataHash ?? null);
+  const parts = [
+    resolveText(content, shown, (version) => version.description),
+    resolveText(content, shown, (version) => version.rules),
+    ...(hackathon.rules?.tracks ?? []).map((track) => resolveTrack(content, shown, track.id)),
+  ];
+  const partial = parts.some((part) => part?.fellBack === true);
 
   return (
     <main className="flex-1">
@@ -58,9 +82,24 @@ export default async function Hackathon({
 
       <Masthead hackathon={hackathon} />
 
-      <Tabs at={at} counts={{ projects, hackers }} />
+      <ContentLanguage
+        content={content}
+        shown={shown}
+        tab={at}
+        commitment={commitment}
+        partial={partial}
+      />
 
-      {at === "details" && <Details hackathon={hackathon} />}
+      <Tabs at={at} counts={{ projects, hackers }} lang={asked} />
+
+      {at === "details" && <Details hackathon={hackathon} content={content} lang={shown} />}
+
+      {at === "projects" && standingOf(hackathon.phase, hackathon.visibility ?? hackathon.rules?.visibility ?? null) === "showcase" && (
+        <p className="mx-auto max-w-[96rem] px-6 pt-6 text-sm">
+          <a href={`/hackathons/${hackathon.slug}/showcase`}>Open the project showcase</a>
+          <span> to filter by track and prize, play demos and share or embed the results.</span>
+        </p>
+      )}
 
       {at === "projects" && <Projects hackathon={hackathon} />}
 

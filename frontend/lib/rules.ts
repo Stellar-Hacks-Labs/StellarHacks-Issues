@@ -70,7 +70,7 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
  * `contracts/hackathon-core/src/constitution/document.rs`, and the fixtures
  * both languages read are what catch it when it does not.
  */
-export const CONSTITUTION_VERSION = 7;
+export const CONSTITUTION_VERSION = 8;
 
 export interface Rules {
   /**
@@ -81,6 +81,15 @@ export interface Rules {
    * contracts have no upgrade path, so an old event stays old forever.
    */
   version: number;
+  /**
+   * The digest of the authoritative-language text, as hex, or null when the
+   * document carries none.
+   *
+   * Zeroes are what events locked before content was hashed carry, and they
+   * read as null too: there is nothing to compare the page's text against.
+   * See `lib/content.ts` for what it covers and what it leaves out.
+   */
+  metadataHash: string | null;
   prizeAsset: string | null;
   /** Every tier added up, which is what a reader means by "the prize". */
   total: bigint;
@@ -97,6 +106,12 @@ export interface Rules {
    */
   judgeAddresses: string[];
   judgeQuorum: number;
+  appealWindow?: number;
+  judgeTracks?: { address: string; tracks: string[] }[];
+  /**
+   * What happens when a project finishes short of the announced quorum.
+   */
+  missingJudgeFallback: MissingJudgeFallback;
   /**
    * The address the rules allow to publish the sealed roots.
    *
@@ -191,6 +206,11 @@ export type SurplusRoute =
   | { kind: "return-to"; address: string }
   | { kind: "roll-forward"; address: string };
 
+export type MissingJudgeFallback =
+  | { kind: "exclude" }
+  | { kind: "rank-available"; floor: number }
+  | { kind: "reassign"; allowance: number };
+
 export async function rulesFor(contractId: string): Promise<Rules | null> {
   const rpcUrl = process.env["NEXT_PUBLIC_STELLAR_RPC_URL"];
   const passphrase = process.env["NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE"];
@@ -274,6 +294,7 @@ function shape(raw: Record<string, unknown>): Rules {
 
   return {
     version: Number(raw["version"] ?? 0),
+    metadataHash: digestOf(raw["metadata_hash"]),
     prizeAsset: typeof raw["prize_asset"] === "string" ? raw["prize_asset"] : null,
     total: tiers.reduce((sum, tier) => sum + tier.amount, BigInt(0)),
     tiers,
@@ -304,6 +325,14 @@ function shape(raw: Record<string, unknown>): Rules {
       .map((assignment) => field(assignment, "judge"))
       .filter((address): address is string => typeof address === "string"),
     judgeQuorum: Number(raw["judge_quorum"] ?? 0),
+    appealWindow: seconds(discretion["appeal_window"]),
+    judgeTracks: list(raw["judges"]).flatMap((assignment) => {
+      const address = field(assignment, "judge");
+      return typeof address === "string"
+        ? [{ address, tracks: list(field(assignment, "tracks")).map(String) }]
+        : [];
+    }),
+    missingJudgeFallback: fallbackOf(raw["missing_judge_fallback"]),
     sealer: sealerIn(raw["judging_mode"]),
     maxTeamSize: Number(teams["max_size"] ?? 0),
     multiTeamAllowed: teams["multi_team_allowed"] === true,
@@ -384,6 +413,29 @@ function surplusOf(raw: unknown): SurplusRoute {
   }
 
   return { kind: "pro-rata" };
+}
+
+function fallbackOf(raw: unknown): MissingJudgeFallback {
+  if (raw === null || raw === undefined) {
+    return { kind: "exclude" };
+  }
+
+  if (typeof raw === "string" || typeof raw === "number") {
+    return { kind: "exclude" };
+  }
+
+  const tagged = raw as { tag?: string; values?: unknown };
+  const values = Array.isArray(tagged.values) ? tagged.values : [];
+  const number = Number(values[0] ?? 0);
+
+  if (tagged.tag === "RankAvailable" && Number.isFinite(number) && number > 0) {
+    return { kind: "rank-available", floor: number };
+  }
+  if (tagged.tag === "Reassign" && Number.isFinite(number) && number > 0) {
+    return { kind: "reassign", allowance: number };
+  }
+
+  return { kind: "exclude" };
 }
 
 /**
@@ -538,4 +590,15 @@ export function windowsOf(rules: Rules, now = Math.floor(Date.now() / 1000)): Wi
   }
 
   return windows;
+}
+
+/** A thirty two byte digest as hex, or null when it is absent or all zeroes. */
+function digestOf(value: unknown): string | null {
+  if (!(value instanceof Uint8Array) || value.length !== 32) {
+    return null;
+  }
+
+  const text = Array.from(value, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+  return /^0+$/.test(text) ? null : text;
 }

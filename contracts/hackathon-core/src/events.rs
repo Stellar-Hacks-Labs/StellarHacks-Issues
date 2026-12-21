@@ -245,6 +245,20 @@ pub struct ScoreRevealed {
     pub weighted: u32,
 }
 
+/// A judge posted a strict-mode commitment during the judging window.
+//
+// The digest travels with the event so the proof page can show what was sealed
+// without calling the contract, and so a withheld disclose is visible as a
+// commitment that never opened rather than as a silence.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ScorecardCommitted {
+    #[topic]
+    pub judge: Address,
+    pub team: u32,
+    pub commitment: BytesN<32>,
+}
+
 /// Every community ballot is now sealed behind one digest.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -278,8 +292,24 @@ pub struct TrackRanked {
     #[topic]
     pub track: Symbol,
     /// How many projects made it into the ranking, which is not the same as how
-    /// many entered: screened out and short of quorum are both left out.
+    /// many entered: screened out and short of the fallback's floor are both
+    /// left out.
     pub ranked: u32,
+}
+
+/// A project was ranked under the missing-judge fallback rather than by
+/// meeting the announced quorum.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProjectRankedUnderFallback {
+    #[topic]
+    pub track: Symbol,
+    #[topic]
+    pub team: u32,
+    /// How many scorecards the project actually gathered.
+    pub score_count: u32,
+    /// The quorum the rules announced, which this project fell short of.
+    pub quorum: u32,
 }
 
 /// The result is closed and the money can move.
@@ -691,6 +721,22 @@ pub fn track_ranked(env: &Env, track: &Symbol, ranked: u32) {
     .publish(env);
 }
 
+pub fn project_ranked_under_fallback(
+    env: &Env,
+    track: &Symbol,
+    team: u32,
+    score_count: u32,
+    quorum: u32,
+) {
+    ProjectRankedUnderFallback {
+        track: track.clone(),
+        team,
+        score_count,
+        quorum,
+    }
+    .publish(env);
+}
+
 pub fn results_finalized(env: &Env, at: u64) {
     ResultsFinalized { at }.publish(env);
 }
@@ -716,6 +762,15 @@ pub fn score_revealed(env: &Env, judge: &Address, team: u32, weighted: u32) {
         judge: judge.clone(),
         team,
         weighted,
+    }
+    .publish(env);
+}
+
+pub fn scorecard_committed(env: &Env, judge: &Address, team: u32, commitment: &BytesN<32>) {
+    ScorecardCommitted {
+        judge: judge.clone(),
+        team,
+        commitment: commitment.clone(),
     }
     .publish(env);
 }

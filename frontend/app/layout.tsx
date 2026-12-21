@@ -4,6 +4,7 @@ import { Archivo, Bricolage_Grotesque, JetBrains_Mono } from "next/font/google";
 import { Footer, Header } from "./components/chrome";
 import { NetworkNotice } from "./components/network-notice";
 import { WalletProvider } from "./components/wallet-context";
+import { InstallApp } from "./components/install-app";
 import { SkipLink } from "./components/skip-link";
 import "./globals.css";
 
@@ -104,6 +105,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <main id="main-content">
             {children}
           </main>
+          <InstallApp />
           <Footer />
         </WalletProvider>
       </body>

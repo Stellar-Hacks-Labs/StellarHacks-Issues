@@ -575,6 +575,94 @@ undirected money, and directed sponsorships already refund from their own ledger
 
 ---
 
+## 27. A missing judge is answered by a frozen fallback policy
+
+**The gap was** that projects short of the announced quorum were silently left
+out of the ranking. The README recorded the fallback as unwritten; a team that
+did nothing wrong learned it only by reading who was missing from the board.
+
+**PRD said** extend the window once, call a pre-authorised backup judge, or mark
+the project as short of quorum. Extending the window and appointing a live
+substitute need entry points and mid-event authority this contract does not
+have, and inventing them here would reopen the lock.
+
+**Decided.** The constitution freezes a `MissingJudgeFallback` before the lock:
+`Exclude` (the historical default), `RankAvailable(floor)` (rank on the
+scorecards that arrived once the count clears a floor strictly below the
+quorum), or `Reassign(allowance)` (rank when the shortfall is at most that many
+judges). Ranking enforces the policy; a project admitted under it is marked
+`under_fallback` on its placement and announced with
+`ProjectRankedUnderFallback`. Validation failures reuse `ConstitutionInvalid`
+so the error enum stays inside the fifty-case cap.
+
+**Why.** Freezing the answer with the rules turns a black swan exclusion into a
+bargain participants can read. Ranking-time policies are the ones the contract
+can honour without inventing a mid-event judge swap. A silent judge still cannot
+reorder a fully scored project beyond what the policy states: the fully scored
+entry stays ahead on score, and the short one is either admitted under the floor
+or left out.
+
+---
+
+## 28. One language of an event's words is authoritative, and only it is hashed
+
+**The gap was** PRD open decision 5: the interface is bilingual, and the text an
+organizer writes (description, rules, what each track is about) had one
+language. Two languages of the same promise raise a question a hash has to
+answer: if they disagree, which one did the organizer commit to.
+
+**Decided.** Each event declares one authoritative language, `en` or `tr`, before
+the lock. The constitution's existing `metadata_hash` is the hash of that
+language's text and nothing else: `sdk/src/content.ts` defines the bytes
+(`stelhacks.v1.content`, then the language code, description, rules and the
+non empty track descriptions in a fixed order, NFC and `\n` normalised). A
+translation is any other language's version of the same fields. It is stored
+beside the event, shown with a visible label, and never read by the hash, so one
+can be added or corrected after the lock without looking like tampering.
+
+**The constitution format does not change.** `metadata_hash` was always in the
+document and the create form sent thirty two zeroes for it. Nothing about the
+XDR layout moved, so `CONSTITUTION_VERSION` stays at 7 and every digest in
+`fixtures/constitution.*` is byte for byte what it was; `cargo test interop`
+proves it. Events locked earlier carry zeroes, which the page reads as "no
+digest of the text" and says so. The content recipe is versioned on its own
+domain tag, `stelhacks.v1.content`, and is pinned by
+`fixtures/content-metadata.json` and `.sha256`, which both the SDK and the
+frontend suites must reach.
+
+**Reading.** `?lang=` on the event page chooses a language. A translation with
+text is used where there is one. Where it is blank the authoritative text stands
+in, marked, per field rather than per event. An unknown language shows the
+authoritative text. The page always states which language is authoritative and
+whether the text it shows still matches the locked digest.
+
+**What this is not.** Translating the structured rules (they are numbers and
+symbols the contract decides on), or preventing edits to the authoritative text
+after the lock. Those edits are possible, as they always were for the
+description, and the page reports that the text no longer matches the digest in
+the rules. The declared language itself is refused a change in the database once
+the event leaves Draft.
+
+---
+
+## 29. Strict judging commits with a salted digest and reuses the sealed tally
+
+**Decided.** `commit_scorecard` / `disclose_scorecard` implement
+`JudgingMode::Strict`. The commitment is
+`H(stelhacks.v1.scorecard-commitment ‖ scorecard_xdr ‖ salt)` with a
+sixteen-byte salt. A disclose that does not open the posted digest is refused
+with `CommitmentMismatch` and leaves state unchanged. A matching disclose
+writes through the same score and criterion tally path as `reveal_score`, so
+the ranking cannot disagree between the modes on the same marks. Disclose asks
+for no signature: the commitment is the authorization, matching decision 14.
+
+**Why.** The PRD already modelled the mode; the sealed path remains the
+default. Naming a distinct domain keeps commitments from colliding with Merkle
+leaves. Reusing the tally path is what makes "ranking matches sealed mode" a
+property of one implementation rather than of two that can drift.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one

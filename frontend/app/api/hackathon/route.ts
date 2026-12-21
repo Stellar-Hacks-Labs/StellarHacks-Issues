@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { currentUser } from "../../../lib/supabase/server";
 import { linkedToAccount, organizerOf, rememberLink } from "../../../lib/authority";
 import { signedByOrganizer } from "../../../lib/organizer";
+import { planContent, type ContentBody } from "../../../lib/content-write";
+import { isContentLanguage, type ContentLanguage } from "../../../lib/content";
 
 /**
  * Writing what a hackathon looks like, for the wallet the contract calls the
@@ -33,7 +35,7 @@ import { signedByOrganizer } from "../../../lib/organizer";
 const url = process.env["NEXT_PUBLIC_SUPABASE_URL"];
 const serviceRole = process.env["SUPABASE_SERVICE_ROLE_KEY"];
 
-interface Body {
+interface Body extends ContentBody {
   contract: string;
   /** Signed by the organizer, over the challenge below. */
   signature: string;
@@ -180,7 +182,29 @@ export async function POST(request: Request) {
     patch["tags"] = body.tags.filter((tag) => typeof tag === "string").slice(0, 8);
   }
 
-  if (Object.keys(patch).length === 0) {
+  /*
+    The event's words in more than one language. Planned before anything is
+    written so a refused translation does not leave half a request behind, and
+    judged against the language the event is authoritative in: that language is
+    the event row itself, and a translation filed under it is refused.
+  */
+  const existing = await metadataOf(body.contract);
+  const current: ContentLanguage = isContentLanguage(existing?.["content_language"])
+    ? existing["content_language"]
+    : "en";
+
+  const plan = planContent(body, current);
+
+  if (!plan.ok) {
+    return NextResponse.json({ error: plan.error }, { status: 400 });
+  }
+
+  Object.assign(patch, plan.patch);
+
+  const wroteContent =
+    plan.translations.length > 0 || plan.tracks.length > 0;
+
+  if (Object.keys(patch).length === 0 && !wroteContent) {
     return NextResponse.json({ error: "nothing to write" }, { status: 400 });
   }
 
@@ -199,14 +223,17 @@ export async function POST(request: Request) {
     way in, because it is in URLs from that moment and a name changed later must
     not move the page somebody bookmarked.
   */
-  const fresh = (await metadataOf(body.contract)) === null;
+  const fresh = existing === null;
 
   if (fresh) {
     patch["contract_id"] = body.contract;
     patch["slug"] = await freeSlug(String(patch["name"] ?? "hackathon"), body.contract);
   }
 
-  const written = await fetch(
+  const written =
+    Object.keys(patch).length === 0
+      ? new Response(null, { status: 204 })
+      : await fetch(
     fresh
       ? `${url}/rest/v1/hackathons`
       : `${url}/rest/v1/hackathons?contract_id=eq.${encodeURIComponent(body.contract)}`,
@@ -224,6 +251,12 @@ export async function POST(request: Request) {
 
   if (!written.ok) {
     return NextResponse.json({ error: await written.text() }, { status: written.status });
+  }
+
+  const problem = await writeContent(body.contract, plan);
+
+  if (problem !== null) {
+    return NextResponse.json({ error: problem }, { status: 502 });
   }
 
   return NextResponse.json({ written: Object.keys(patch) });
@@ -282,17 +315,100 @@ async function metadataOf(contract: string): Promise<Record<string, unknown> | n
   }
 
   const columns = "name,tagline,description,location,logo_url,banner_url,tags";
+  const headers = { apikey: anon, Authorization: `Bearer ${anon}` };
+  const at = encodeURIComponent(contract);
 
-  const answer = await fetch(
-    `${url}/rest/v1/hackathons?contract_id=eq.${encodeURIComponent(contract)}&select=${columns}`,
-    { headers: { apikey: anon, Authorization: `Bearer ${anon}` } },
+  /* The language columns first, and the older set if they are not there: a
+     database one migration behind would otherwise fail the whole read and make
+     an event that exists look as though it does not. */
+  let answer = await fetch(
+    `${url}/rest/v1/hackathons?contract_id=eq.${at}&select=${columns},content_language,rules`,
+    { headers },
   ).catch(() => null);
+
+  if (answer === null || !answer.ok) {
+    answer = await fetch(`${url}/rest/v1/hackathons?contract_id=eq.${at}&select=${columns}`, {
+      headers,
+    }).catch(() => null);
+  }
 
   if (answer === null || !answer.ok) {
     return null;
   }
 
   const rows = (await answer.json()) as Record<string, unknown>[];
+  const row = rows[0];
 
-  return rows[0] ?? null;
+  if (row === undefined) {
+    return null;
+  }
+
+  const [translations, tracks] = await Promise.all([
+    rowsOf(`${url}/rest/v1/hackathon_translations?contract_id=eq.${at}&select=language,description,rules`, headers),
+    rowsOf(`${url}/rest/v1/track_descriptions?contract_id=eq.${at}&select=track,language,description`, headers),
+  ]);
+
+  return { ...row, translations, track_descriptions: tracks };
+}
+
+async function rowsOf(address: string, headers: Record<string, string>): Promise<unknown[]> {
+  const answer = await fetch(address, { headers }).catch(() => null);
+
+  return answer !== null && answer.ok ? ((await answer.json()) as unknown[]) : [];
+}
+
+/**
+ * Translations and track descriptions, written for a request already proven to
+ * be the organizer's.
+ *
+ * Upserted on the primary key, and removed when the text is blank, so clearing
+ * a box in the form clears the row rather than keeping a stale one.
+ */
+async function writeContent(
+  contract: string,
+  plan: Extract<ReturnType<typeof planContent>, { ok: true }>,
+): Promise<string | null> {
+  const headers = {
+    apikey: serviceRole!,
+    Authorization: `Bearer ${serviceRole!}`,
+    "Content-Type": "application/json",
+  };
+  const at = encodeURIComponent(contract);
+
+  for (const row of plan.translations) {
+    const empty = row.description === null && row.rules === null;
+    const answer = await fetch(
+      empty
+        ? `${url}/rest/v1/hackathon_translations?contract_id=eq.${at}&language=eq.${row.language}`
+        : `${url}/rest/v1/hackathon_translations?on_conflict=contract_id,language`,
+      {
+        method: empty ? "DELETE" : "POST",
+        headers: { ...headers, Prefer: "resolution=merge-duplicates" },
+        body: empty ? undefined : JSON.stringify({ contract_id: contract, ...row }),
+      },
+    );
+
+    if (!answer.ok) {
+      return await answer.text();
+    }
+  }
+
+  for (const row of plan.tracks) {
+    const answer = await fetch(
+      row.description === null
+        ? `${url}/rest/v1/track_descriptions?contract_id=eq.${at}&track=eq.${encodeURIComponent(row.track)}&language=eq.${row.language}`
+        : `${url}/rest/v1/track_descriptions?on_conflict=contract_id,track,language`,
+      {
+        method: row.description === null ? "DELETE" : "POST",
+        headers: { ...headers, Prefer: "resolution=merge-duplicates" },
+        body: row.description === null ? undefined : JSON.stringify({ contract_id: contract, ...row }),
+      },
+    );
+
+    if (!answer.ok) {
+      return await answer.text();
+    }
+  }
+
+  return null;
 }

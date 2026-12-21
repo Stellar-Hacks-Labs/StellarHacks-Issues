@@ -848,10 +848,10 @@ Deferred work is recorded rather than omitted.
 
 | Item | State |
 |:--|:--|
-| Strict judging mode, in which judges commit and disclose on chain directly | Modelled, validated and hashed; no entry point implemented. The sealed mode is the default, and the strict mode is required only where the availability assumption of the collection service is unacceptable |
+| Strict judging mode, in which judges commit and disclose on chain directly | Implemented as `commit_scorecard` / `disclose_scorecard`. The sealed mode remains the default; see `docs/strict-judging.md` |
 | `RefundRoute::Depositors` as a declared route | Refused by validation rather than promised as a route the contract cannot walk. Cancellation is unaffected: recorded sponsor contributions are repaid in full from the sponsorship ledger. What is missing is proportional attribution for undirected deposits |
 | A pool exceeding the prize table | Resolved by decision 26: `SponsorshipPolicy.surplus` freezes a pro rata, return-to, or roll-forward route before the lock, and settlement empties the vault along it. Directed contributions remain unaffected |
-| Missing judge fallback | Quorum is enforced by excluding projects below quorum from the ranking; the fallback policy is unwritten |
+| Missing judge fallback | Resolved by decision 27: the constitution freezes Exclude, RankAvailable, or Reassign; ranking enforces it and marks placements under the fallback |
 
 ## Documentation index
 
@@ -860,7 +860,7 @@ Deferred work is recorded rather than omitted.
 | `README.md` | This document: system description and operating procedures |
 | `CLAUDE.md` | Working conventions, commands and architecture, loaded automatically by agent tooling |
 | `StelHacks-PRD.md` | Product requirements document, in Turkish |
-| `docs/decisions.md` | Twenty five entries recording each departure from the requirements document with its rationale. Where the two conflict, this document governs |
+| `docs/decisions.md` | Decision log recording each departure from the requirements document with its rationale. Where the two conflict, this document governs |
 | `docs/deployments.md` | Addresses, wasm hashes, the reference instance, and defects identified on the live network |
 | `docs/verifier.md` | Independent verifier CLI: usage, what it reads, exit codes |
 | `docs/verifier-checks.md` | What each named verifier check proves when it passes or fails |
@@ -871,6 +871,15 @@ Deferred work is recorded rather than omitted.
 | `docs/observability.md` | Shared structured logs, health shape and how to read them across services |
 | `docs/metrics.md` | What each operator counter means |
 | `docs/observability-fields.md` | Log line fields, levels and redaction |
+| `docs/runbooks/index.md` | Operator runbooks: first deployment, key rotation, cursor recovery, missed transitions, sealer outage, reviewer backlog, testnet reset, incident template |
+| `docs/runbooks/first-deployment.md` | Standing contracts, schema, funded accounts, and doctors on a new environment |
+| `docs/runbooks/key-rotation.md` | Manual rotation of sealer and clock secrets |
+| `docs/runbooks/indexer-cursor-recovery.md` | Operator path for stranded cursors and open gaps |
+| `docs/runbooks/missed-transition.md` | When a phase deadline passed and the clock did not advance it |
+| `docs/runbooks/sealer-outage.md` | Sealer down while a scoring or voting window is open |
+| `docs/runbooks/reviewer-backlog.md` | Stuck or growing AI pre-review queue |
+| `docs/runbooks/testnet-reset.md` | Recovering after emptied accounts or a wiped test network |
+| `docs/runbooks/incident-template.md` | Fields to fill before closing an incident |
 | Layer documents | `backend/`, `frontend/`, `sdk/` and `fixtures/`, and one per service |
 
 Three codebase conventions are stated here because they explain the structure a
