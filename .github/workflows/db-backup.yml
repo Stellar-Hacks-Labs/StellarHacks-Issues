@@ -1,0 +1,86 @@
+name: database backup
+
+# A scheduled, encrypted logical dump of the production database. Supabase's own
+# daily backups and point in time recovery are the first line (see
+# docs/backup-and-restore.md); this is the copy that does not live in the same
+# account as the database, so losing the project does not lose the backup.
+#
+# It needs three repository settings and does nothing without them:
+#   secret BACKUP_DATABASE_URL    a postgres:// URL for a read only role, through
+#                                 the session pooler (GitHub runners have no IPv6,
+#                                 and the direct host is IPv6 only)
+#   secret BACKUP_AGE_RECIPIENT   an age public key (age1...). The private key
+#                                 stays with the maintainers, never in GitHub
+#   variable BACKUP_PG_MAJOR      pg_dump major version, at least the server's
+#                                 (default 17)
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    name: Encrypted dump
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+      PG_MAJOR: ${{ vars.BACKUP_PG_MAJOR || '17' }}
+    steps:
+      - name: Check configuration
+        id: configured
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ] || [ -z "$BACKUP_AGE_RECIPIENT" ]; then
+            echo "BACKUP_DATABASE_URL or BACKUP_AGE_RECIPIENT is not set; nothing to do."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install client tools
+        if: steps.configured.outputs.ready == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-${PG_MAJOR}"
+
+      # Custom format so a restore can pick tables and run in parallel. The
+      # dump is piped straight into age: an unencrypted copy never touches the
+      # runner's disk, which matters because the sealed scorecard and ballot
+      # tables are in it.
+      - name: Dump and encrypt
+        if: steps.configured.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          "/usr/lib/postgresql/${PG_MAJOR}/bin/pg_dump" \
+            --format=custom --no-owner --no-privileges \
+            --schema=public --schema=auth \
+            "$BACKUP_DATABASE_URL" \
+            | age -r "$BACKUP_AGE_RECIPIENT" -o "stelhacks-${stamp}.dump.age"
+          sha256sum "stelhacks-${stamp}.dump.age" | tee "stelhacks-${stamp}.dump.age.sha256"
+          ls -l stelhacks-*.dump.age
+          echo "BACKUP_FILE=stelhacks-${stamp}.dump.age" >> "$GITHUB_ENV"
+
+      # 30 days of dailies kept as artifacts. A longer or off account copy is a
+      # maintainer decision, described in docs/backup-and-restore.md.
+      - name: Keep it
+        if: steps.configured.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup
+          path: |
+            stelhacks-*.dump.age
+            stelhacks-*.dump.age.sha256
+          retention-days: 30
+          if-no-files-found: error
