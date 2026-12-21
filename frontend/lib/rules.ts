@@ -97,6 +97,8 @@ export interface Rules {
    */
   judgeAddresses: string[];
   judgeQuorum: number;
+  appealWindow?: number;
+  judgeTracks?: { address: string; tracks: string[] }[];
   /**
    * The address the rules allow to publish the sealed roots.
    *
@@ -304,6 +306,13 @@ function shape(raw: Record<string, unknown>): Rules {
       .map((assignment) => field(assignment, "judge"))
       .filter((address): address is string => typeof address === "string"),
     judgeQuorum: Number(raw["judge_quorum"] ?? 0),
+    appealWindow: seconds(discretion["appeal_window"]),
+    judgeTracks: list(raw["judges"]).flatMap((assignment) => {
+      const address = field(assignment, "judge");
+      return typeof address === "string"
+        ? [{ address, tracks: list(field(assignment, "tracks")).map(String) }]
+        : [];
+    }),
     sealer: sealerIn(raw["judging_mode"]),
     maxTeamSize: Number(teams["max_size"] ?? 0),
     multiTeamAllowed: teams["multi_team_allowed"] === true,

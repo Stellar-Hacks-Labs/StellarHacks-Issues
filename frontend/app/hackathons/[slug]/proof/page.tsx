@@ -12,6 +12,7 @@ import { entriesOf } from "../../../../lib/submissions";
 import { addressOf, explain, labelOf } from "../../../../lib/surplus";
 import { titleOf } from "../../../../lib/words";
 import { BundleDownload } from "./bundle-download";
+import { AppealTimeline } from "./appeal-timeline";
 import { AuditCheckpoint } from "./audit-checkpoint";
 
 /**
@@ -65,7 +66,7 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
         <h1 className="mt-2 text-[clamp(1.75rem,3.5vw,2.5rem)] text-balance">{hackathon.name}</h1>
 
         <p className="mt-4 max-w-[42rem] text-ink-soft">
-          Everything below was read from the chain, not from us. Follow any link to check it against
+          Case decisions, votes and proof digests come from the chain. Follow links to check them against
           a block explorer, and hash the rules yourself to see that they are the ones announced
           before anybody entered.
         </p>
@@ -176,6 +177,8 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
               </ul>
             )}
           </Section>
+
+          <AppealTimeline contract={contract} rules={rules} />
 
           <Section title="The sealed work">
             <Line
