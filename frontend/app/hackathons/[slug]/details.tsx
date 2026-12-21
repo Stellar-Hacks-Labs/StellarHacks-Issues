@@ -10,7 +10,15 @@ import { canSponsor, contributionsOf, positionsOf, type Position } from "../../.
 import { codeFor } from "../../../lib/prizes";
 import { titleOf } from "../../../lib/words";
 import type { HackathonDetail } from "../../../lib/chain";
-import type { Rules } from "../../../lib/rules";
+import {
+  resolveText,
+  resolveTrack,
+  type ContentLanguage,
+  type LocalizedContent,
+  type ResolvedText,
+} from "../../../lib/content";
+import { explain } from "../../../lib/fallback";
+import type { MissingJudgeFallback, Rules } from "../../../lib/rules";
 
 /**
  * Everything about a hackathon that is not a person and not a build.
@@ -40,8 +48,20 @@ interface Part {
   when?: boolean;
 }
 
-export async function Details({ hackathon }: { hackathon: HackathonDetail }) {
+export async function Details({
+  hackathon,
+  content,
+  lang,
+}: {
+  hackathon: HackathonDetail;
+  /** The organizer's text in every language it was written in. */
+  content: LocalizedContent;
+  /** The language being read. Fallbacks to the authoritative text are per field and marked. */
+  lang: ContentLanguage;
+}) {
   const rules = hackathon.rules;
+  const introduction = resolveText(content, lang, (version) => version.description);
+  const prose = resolveText(content, lang, (version) => version.rules);
 
   /* What each place pays today rather than what the document froze. Read once
      here and handed to both the table and the sponsor panel below it: they were
@@ -51,7 +71,8 @@ export async function Details({ hackathon }: { hackathon: HackathonDetail }) {
     rules === null ? [] : await positionsOf(hackathon.contract_id, rules);
 
   const parts: Part[] = [
-    { id: "introduction", title: "Introduction", when: hackathon.description !== null },
+    { id: "introduction", title: "Introduction", when: introduction !== null },
+    { id: "rules", title: "Rules", when: prose !== null },
     { id: "timeline", title: "Timeline", when: rules !== null },
     { id: "prizes", title: "Prizes", when: rules !== null && rules.tiers.length > 0 },
     { id: "judging", title: "Judging criteria", when: rules !== null },
@@ -64,14 +85,24 @@ export async function Details({ hackathon }: { hackathon: HackathonDetail }) {
         <Outline parts={parts} />
 
         <div className="grid min-w-0 gap-8">
-          {hackathon.description !== null && (
+          {introduction !== null && (
             <Part id="introduction" title="Introduction">
               {/* Held to a reading measure inside a wider box. A line of text
                   past about seventy five characters costs the reader the return
                   sweep, and no amount of screen makes that worth spending. */}
               <p className="max-w-[46rem] whitespace-pre-line text-[1.0625rem] leading-relaxed text-ink-soft">
-                {hackathon.description}
+                {introduction.text}
               </p>
+              <Marked text={introduction} />
+            </Part>
+          )}
+
+          {prose !== null && (
+            <Part id="rules" title="Rules">
+              <p className="max-w-[46rem] whitespace-pre-line text-[1.0625rem] leading-relaxed text-ink-soft">
+                {prose.text}
+              </p>
+              <Marked text={prose} />
             </Part>
           )}
 
@@ -105,7 +136,7 @@ export async function Details({ hackathon }: { hackathon: HackathonDetail }) {
               )}
 
               <Part id="judging" title="Judging criteria">
-                <Judging rules={rules} />
+                <Judging rules={rules} content={content} lang={lang} />
               </Part>
 
               <Part id="taking-part" title="Taking part">
@@ -397,7 +428,15 @@ async function Amount({ amount, asset }: { amount: bigint; asset: string | null 
  * a team can read this and know exactly what they are being measured against,
  * which is the difference between a rubric and a promise.
  */
-function Judging({ rules }: { rules: Rules }) {
+function Judging({
+  rules,
+  content,
+  lang,
+}: {
+  rules: Rules;
+  content: LocalizedContent;
+  lang: ContentLanguage;
+}) {
   return (
     <>
       {rules.tracks.map((track) => (
@@ -408,6 +447,8 @@ function Judging({ rules }: { rules: Rules }) {
           {rules.tracks.length > 1 && (
             <h3 className="mb-2 text-[1rem] text-ink-soft">{titleOf(track.id)}</h3>
           )}
+
+          <TrackText content={content} lang={lang} track={track.id} />
 
           <ul className="grid gap-0">
             {track.criteria.map((criterion, at) => (
@@ -428,10 +469,16 @@ function Judging({ rules }: { rules: Rules }) {
         </div>
       ))}
 
+      <p className="mt-5 border-t border-rule pt-4 text-[0.9375rem] text-ink-soft">
+        A project needs {rules.judgeQuorum}{" "}
+        {rules.judgeQuorum === 1 ? "scorecard" : "scorecards"}.{" "}
+        {fallbackLine(rules.missingJudgeFallback)}
+      </p>
+
       {/* Only when the crowd has a share. "Judges 100%" is the answer to a
           question nobody asked about an event with no community vote. */}
       {rules.communityBps > 0 && (
-        <p className="mt-5 border-t border-rule pt-4 text-[0.9375rem] text-ink-soft">
+        <p className="mt-3 text-[0.9375rem] text-ink-soft">
           Judges decide {percent(rules.judgeBps)}, the crowd {percent(rules.communityBps)}.
         </p>
       )}
@@ -474,6 +521,10 @@ function percent(bps: number): string {
   const share = (bps / WEIGHT_TOTAL_BPS) * 100;
 
   return `${Number.isInteger(share) ? share : share.toFixed(1)}%`;
+}
+
+function fallbackLine(fallback: MissingJudgeFallback): string {
+  return explain(fallback);
 }
 
 /**
@@ -530,4 +581,38 @@ function ordinal(rank: number): string {
  */
 function codeOf(asset: string | null): string {
   return codeFor(asset) ?? "units";
+}
+
+/**
+ * What an organizer wrote about one track, in the language being read.
+ *
+ * Shown with the judging criteria, which is where each track is introduced
+ * in its own right. Nothing is drawn for a track the organizer left undescribed.
+ */
+function TrackText({
+  content,
+  lang,
+  track,
+}: {
+  content: LocalizedContent;
+  lang: ContentLanguage;
+  track: string;
+}) {
+  const said = resolveTrack(content, lang, track);
+
+  return said === null ? null : (
+    <div className="mb-3 max-w-[46rem]">
+      <p className="whitespace-pre-line text-[0.9375rem] text-ink-soft">{said.text}</p>
+      <Marked text={said} />
+    </div>
+  );
+}
+
+/** A line under text that is not in the language that was asked for, and nothing otherwise. */
+function Marked({ text }: { text: ResolvedText }) {
+  return text.fellBack ? (
+    <p className="label mt-2 text-ink-faint" lang={text.language}>
+      No translation yet. Shown in the authoritative language.
+    </p>
+  ) : null;
 }

@@ -7,6 +7,14 @@ import { ImagePicker } from "../../create/image-picker";
 import { TagField } from "../../components/tag-field";
 import { challengeFor } from "../../../lib/organizer";
 import { proveAddressHex } from "../../../lib/wallet";
+import { rulesFor } from "../../../lib/rules";
+import { titleOf } from "../../../lib/words";
+import {
+  CONTENT_LANGUAGES,
+  LANGUAGE_NAMES,
+  isContentLanguage,
+  type ContentLanguage,
+} from "../../../lib/content";
 import { useWallet } from "../../components/wallet-context";
 
 /**
@@ -34,6 +42,15 @@ interface Written {
   tags: string;
   logo: string;
   banner: string;
+  /** The language the rules lock committed to. Fixed once the rules are locked. */
+  language: ContentLanguage;
+  /** The rules in prose, in `language`. This is hashed text, like the description. */
+  rules: string;
+  /** The same two fields in the other language, which no hash ever reads. */
+  translatedDescription: string;
+  translatedRules: string;
+  /** Per track, in the other language, keyed by the track's symbol. */
+  translatedTracks: Record<string, string>;
 }
 
 const blank: Written = {
@@ -44,6 +61,11 @@ const blank: Written = {
   tags: "",
   logo: "",
   banner: "",
+  language: "en",
+  rules: "",
+  translatedDescription: "",
+  translatedRules: "",
+  translatedTracks: {},
 };
 
 export function Details({
@@ -61,6 +83,13 @@ export function Details({
   const [written, setWritten] = useState<Written | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  const [trackIds, setTrackIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    void rulesFor(contractId)
+      .then((rules) => setTrackIds(rules?.tracks.map((track) => track.id) ?? []))
+      .catch(() => setTrackIds([]));
+  }, [contractId]);
 
   useEffect(() => {
     let alive = true;
@@ -85,6 +114,7 @@ export function Details({
                 tags: Array.isArray(found["tags"]) ? (found["tags"] as string[]).join(", ") : "",
                 logo: String(found["logo_url"] ?? ""),
                 banner: String(found["banner_url"] ?? ""),
+                ...contentOf(found),
               },
         );
       })
@@ -175,6 +205,18 @@ export function Details({
         name: written.name.trim(),
         tagline: written.tagline.trim(),
         description: written.description.trim(),
+        rules: written.rules.trim(),
+        translations: {
+          [other(written.language)]: {
+            description: written.translatedDescription.trim(),
+            rules: written.translatedRules.trim(),
+          },
+        },
+        track_descriptions: trackIds.map((track) => ({
+          track,
+          language: other(written.language),
+          description: (written.translatedTracks[track] ?? "").trim(),
+        })),
         location: written.location.trim(),
         logo_url: written.logo.trim(),
         banner_url: written.banner.trim(),
@@ -272,6 +314,66 @@ export function Details({
         </div>
       </section>
 
+      <section className="rounded-[1.25rem] bg-paper p-6 ring-1 ring-rule sm:p-8">
+        <h2 className="text-[1.25rem] font-semibold text-ink">Languages</h2>
+
+        <p className="mt-2 max-w-[40rem] text-[0.9375rem] leading-relaxed text-ink-soft">
+          This event is authoritative in {LANGUAGE_NAMES[written.language]}. The
+          rules lock committed to the {LANGUAGE_NAMES[written.language]} description,
+          rules and track descriptions, and that choice cannot change. Changing
+          that text now is allowed, and the public page then says it no longer
+          matches what was locked. A translation is never part of the lock, so it
+          can be added or corrected at any time.
+        </p>
+
+        <div className="mt-7 grid gap-6">
+          <Field
+            label={`Rules, in ${LANGUAGE_NAMES[written.language]} (authoritative)`}
+            lines={6}
+            value={written.rules}
+            onChange={(rules) => setWritten({ ...written, rules })}
+            placeholder="Anything about taking part that the structured rules cannot say."
+            note="Part of the text the lock commits to."
+          />
+
+          <h3 className="text-[1.0625rem] font-semibold text-ink">
+            {LANGUAGE_NAMES[other(written.language)]} translation
+          </h3>
+
+          <Field
+            label="Full description"
+            lines={6}
+            value={written.translatedDescription}
+            onChange={(translatedDescription) => setWritten({ ...written, translatedDescription })}
+            placeholder="Optional. Left blank, readers see the authoritative text."
+          />
+
+          <Field
+            label="Rules"
+            lines={6}
+            value={written.translatedRules}
+            onChange={(translatedRules) => setWritten({ ...written, translatedRules })}
+            placeholder="Optional. Left blank, readers see the authoritative text."
+          />
+
+          {trackIds.map((track) => (
+            <Field
+              key={track}
+              label={`${titleOf(track)}: what this track is about`}
+              lines={3}
+              value={written.translatedTracks[track] ?? ""}
+              onChange={(text) =>
+                setWritten({
+                  ...written,
+                  translatedTracks: { ...written.translatedTracks, [track]: text.slice(0, 2000) },
+                })
+              }
+              placeholder="Optional."
+            />
+          ))}
+        </div>
+      </section>
+
       <div className="flex flex-wrap items-center gap-5">
         <Button disabled={busy || written.name.trim().length === 0} onClick={() => void save()}>
           {busy ? "Signing" : "Save"}
@@ -352,4 +454,42 @@ async function accountId(): Promise<string | null> {
   const { data } = await db.auth.getUser();
 
   return data.user?.id ?? null;
+}
+
+/** The language a translation is written in: the one that is not authoritative. */
+function other(language: ContentLanguage): ContentLanguage {
+  return CONTENT_LANGUAGES.find((candidate) => candidate !== language) ?? "en";
+}
+
+/** The language fields out of what the handler returned, tolerant of an older response. */
+function contentOf(
+  found: Record<string, unknown>,
+): Pick<
+  Written,
+  "language" | "rules" | "translatedDescription" | "translatedRules" | "translatedTracks"
+> {
+  const language: ContentLanguage = isContentLanguage(found["content_language"])
+    ? found["content_language"]
+    : "en";
+  const translations = (Array.isArray(found["translations"]) ? found["translations"] : []) as {
+    language: string;
+    description: string | null;
+    rules: string | null;
+  }[];
+  const tracks = (Array.isArray(found["track_descriptions"]) ? found["track_descriptions"] : []) as {
+    track: string;
+    language: string;
+    description: string;
+  }[];
+  const translated = translations.find((row) => row.language === other(language));
+
+  return {
+    language,
+    rules: String(found["rules"] ?? ""),
+    translatedDescription: translated?.description ?? "",
+    translatedRules: translated?.rules ?? "",
+    translatedTracks: Object.fromEntries(
+      tracks.filter((row) => row.language === other(language)).map((row) => [row.track, row.description]),
+    ),
+  };
 }

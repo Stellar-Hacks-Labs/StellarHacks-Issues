@@ -1,0 +1,20 @@
+{
+  "authoritative": "tr",
+  "versions": {
+    "tr": {
+      "description": "Stellar üzerinde ödemeler geliştirin.\nÜç gün, beş saniyelik kapanış.",
+      "rules": "Takımlar en fazla beş kişiden oluşur.",
+      "tracks": {
+        "payments": "Ödemeleri beş saniyede kapatan uygulamalar.",
+        "tooling": "Geliştirici araçları."
+      }
+    },
+    "en": {
+      "description": "Build payments on Stellar.\nThree days, five second settlement.",
+      "rules": "Teams have at most five people.",
+      "tracks": {
+        "payments": "Apps that settle in five seconds."
+      }
+    }
+  }
+}

@@ -113,6 +113,8 @@ afterAll(async () => {
     "scores",
     "results",
     "payments",
+    "hackathon_translations",
+    "track_descriptions",
     "hackathon_state",
     "hackathons",
   ]) {
@@ -440,5 +442,94 @@ describe("writing the text people type", () => {
 
     expect(project.error?.code).toBe("42501");
     expect(hackathon.error?.code).toBe("42501");
+  });
+});
+
+describe("bilingual content", () => {
+  it("lets the organizer the chain named write a translation", async () => {
+    const { error } = await organizerUser.client.from("hackathon_translations").insert({
+      contract_id: event.contract,
+      language: "tr",
+      description: "Stellar üzerinde ödemeler geliştirin.",
+    });
+
+    expect(error).toBeNull();
+  });
+
+  it("refuses a translation or a track description from anybody else", async () => {
+    const translation = await stranger.client.from("hackathon_translations").insert({
+      contract_id: event.contract,
+      language: "en",
+      description: "mine now",
+    });
+    const track = await stranger.client.from("track_descriptions").insert({
+      contract_id: event.contract,
+      track: "payments",
+      language: "en",
+      description: "mine now",
+    });
+
+    expect(translation.error?.code).toBe("42501");
+    expect(track.error?.code).toBe("42501");
+  });
+
+  it("lets the organizer describe a track and everybody read it", async () => {
+    const written = await organizerUser.client.from("track_descriptions").insert({
+      contract_id: event.contract,
+      track: "payments",
+      language: "en",
+      description: "Apps that settle in five seconds.",
+    });
+
+    expect(written.error).toBeNull();
+
+    const { data } = await visitor()
+      .from("track_descriptions")
+      .select("description")
+      .eq("contract_id", event.contract)
+      .eq("track", "payments");
+
+    expect(data).toEqual([{ description: "Apps that settle in five seconds." }]);
+  });
+
+  it("reads a translation without an account", async () => {
+    const { data } = await visitor()
+      .from("hackathon_translations")
+      .select("language")
+      .eq("contract_id", event.contract);
+
+    expect(data).toEqual([{ language: "tr" }]);
+  });
+
+  it("refuses a language the interface does not speak", async () => {
+    const { error } = await admin.from("hackathon_translations").insert({
+      contract_id: event.contract,
+      language: "fr",
+      description: "Bonjour",
+    });
+
+    expect(error?.code).toBe("23514");
+  });
+
+  /**
+   * The lock committed to text in one language. Relabelling the event after it
+   * would make the page name a language the digest does not cover.
+   */
+  it("refuses to change the authoritative language once the rules are locked", async () => {
+    const { error } = await admin
+      .from("hackathons")
+      .update({ content_language: "tr" })
+      .eq("contract_id", event.contract);
+
+    expect(error?.code).toBe("23514");
+  });
+
+  it("still lets the prose be edited, because the page shows whether it matches", async () => {
+    const { error } = await organizerUser.client
+      .from("hackathons")
+      .update({ rules: "Teams of at most five." })
+      .eq("contract_id", event.contract);
+
+    expect(error).toBeNull();
   });
 });
