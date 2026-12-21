@@ -1,0 +1,269 @@
+{
+  "events": [
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1007,
+      "event_index": 0,
+      "name": "created",
+      "payload": {
+        "topics": [
+          "AAAADwAAAAdjcmVhdGVkAA==",
+          "AAAAEgAAAAAAAAAAedKvOuLUNsdOkw5kc68HPvxy3Kymr4XzBPM3t+mpDbw="
+        ],
+        "value": "AAAAEQAAAAEAAAAA",
+        "tx_hash": "000003ef000003ef000003ef000003ef000003ef000003ef000003ef000003ef"
+      },
+      "occurred_at": "2026-08-25T00:16:47.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1014,
+      "event_index": 0,
+      "name": "rules_locked",
+      "payload": {
+        "topics": [
+          "AAAADwAAAAxydWxlc19sb2NrZWQ="
+        ],
+        "value": "AAAAEQAAAAEAAAABAAAADwAAABFjb25zdGl0dXRpb25faGFzaAAAAAAAAA0AAAAgq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=",
+        "tx_hash": "000003f6000003f6000003f6000003f6000003f6000003f6000003f6000003f6"
+      },
+      "occurred_at": "2026-08-25T00:16:54.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1021,
+      "event_index": 0,
+      "name": "vault_bound",
+      "payload": {
+        "topics": [
+          "AAAADwAAAAt2YXVsdF9ib3VuZAA=",
+          "AAAAEgAAAAGZ5aAhCPFWvOoUouiWO13Wazup4MsV2GfAQq/QYRMY8w=="
+        ],
+        "value": "AAAAEQAAAAEAAAAA",
+        "tx_hash": "000003fd000003fd000003fd000003fd000003fd000003fd000003fd000003fd"
+      },
+      "occurred_at": "2026-08-25T00:17:01.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1028,
+      "event_index": 0,
+      "name": "published",
+      "payload": {
+        "topics": [
+          "AAAADwAAAAlwdWJsaXNoZWQAAAA="
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAZmdW5kZWQAAAAAAAoAAAAAAAAAAAAAAAAAACcQAAAADwAAAAhyZXF1aXJlZAAAAAoAAAAAAAAAAAAAAAAAACcQ",
+        "tx_hash": "0000040400000404000004040000040400000404000004040000040400000404"
+      },
+      "occurred_at": "2026-08-25T00:17:08.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1035,
+      "event_index": 0,
+      "name": "application_decided",
+      "payload": {
+        "topics": [
+          "AAAADwAAABNhcHBsaWNhdGlvbl9kZWNpZGVkAA==",
+          "AAAAEgAAAAAAAAAANg23HKrnOj0iTKaed+oDrqfnb4Ejxmi9nCJTdnNpHBg="
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAhhcHByb3ZlZAAAAAAAAAABAAAADwAAAAZyZWFzb24AAAAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "tx_hash": "0000040b0000040b0000040b0000040b0000040b0000040b0000040b0000040b"
+      },
+      "occurred_at": "2026-08-25T00:17:15.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1042,
+      "event_index": 0,
+      "name": "application_decided",
+      "payload": {
+        "topics": [
+          "AAAADwAAABNhcHBsaWNhdGlvbl9kZWNpZGVkAA==",
+          "AAAAEgAAAAAAAAAA+0QIsmKNkBH++R4UXqRqiUvKlp/jSev4Pw58VNGFIjY="
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAhhcHByb3ZlZAAAAAAAAAABAAAADwAAAAZyZWFzb24AAAAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "tx_hash": "0000041200000412000004120000041200000412000004120000041200000412"
+      },
+      "occurred_at": "2026-08-25T00:17:22.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1049,
+      "event_index": 0,
+      "name": "application_decided",
+      "payload": {
+        "topics": [
+          "AAAADwAAABNhcHBsaWNhdGlvbl9kZWNpZGVkAA==",
+          "AAAAEgAAAAAAAAAAs4BWZiEsEqWhK19nYaV4QcF138FxXN6HstV8irxYgJM="
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAhhcHByb3ZlZAAAAAAAAAAAAAAADwAAAAZyZWFzb24AAAAAAA0AAAAgBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+        "tx_hash": "0000041900000419000004190000041900000419000004190000041900000419"
+      },
+      "occurred_at": "2026-08-25T00:17:29.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1056,
+      "event_index": 0,
+      "name": "team_founded",
+      "payload": {
+        "topics": [
+          "AAAADwAAAAx0ZWFtX2ZvdW5kZWQ=",
+          "AAAAEgAAAAAAAAAANg23HKrnOj0iTKaed+oDrqfnb4Ejxmi9nCJTdnNpHBg="
+        ],
+        "value": "AAAAEQAAAAEAAAABAAAADwAAAAR0ZWFtAAAAAwAAAAE=",
+        "tx_hash": "0000042000000420000004200000042000000420000004200000042000000420"
+      },
+      "occurred_at": "2026-08-25T00:17:36.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1063,
+      "event_index": 0,
+      "name": "member_joined",
+      "payload": {
+        "topics": [
+          "AAAADwAAAA1tZW1iZXJfam9pbmVkAAAA",
+          "AAAAEgAAAAAAAAAA+0QIsmKNkBH++R4UXqRqiUvKlp/jSev4Pw58VNGFIjY="
+        ],
+        "value": "AAAAEQAAAAEAAAABAAAADwAAAAR0ZWFtAAAAAwAAAAE=",
+        "tx_hash": "0000042700000427000004270000042700000427000004270000042700000427"
+      },
+      "occurred_at": "2026-08-25T00:17:43.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1070,
+      "event_index": 0,
+      "name": "project_submitted",
+      "payload": {
+        "topics": [
+          "AAAADwAAABFwcm9qZWN0X3N1Ym1pdHRlZAAAAA==",
+          "AAAAAwAAAAE="
+        ],
+        "value": "AAAAEQAAAAEAAAADAAAADwAAAA1tZXRhZGF0YV9oYXNoAAAAAAAADQAAACABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAA8AAAAHcmV2aXNlZAAAAAAAAAAAAAAAAA8AAAAFdHJhY2sAAAAAAAAPAAAACHBheW1lbnRz",
+        "tx_hash": "0000042e0000042e0000042e0000042e0000042e0000042e0000042e0000042e"
+      },
+      "occurred_at": "2026-08-25T00:17:50.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1077,
+      "event_index": 0,
+      "name": "project_submitted",
+      "payload": {
+        "topics": [
+          "AAAADwAAABFwcm9qZWN0X3N1Ym1pdHRlZAAAAA==",
+          "AAAAAwAAAAE="
+        ],
+        "value": "AAAAEQAAAAEAAAADAAAADwAAAA1tZXRhZGF0YV9oYXNoAAAAAAAADQAAACACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAAAA8AAAAHcmV2aXNlZAAAAAAAAAAAAQAAAA8AAAAFdHJhY2sAAAAAAAAPAAAACHBheW1lbnRz",
+        "tx_hash": "0000043500000435000004350000043500000435000004350000043500000435"
+      },
+      "occurred_at": "2026-08-25T00:17:57.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1084,
+      "event_index": 0,
+      "name": "score_revealed",
+      "payload": {
+        "topics": [
+          "AAAADwAAAA5zY29yZV9yZXZlYWxlZAAA",
+          "AAAAEgAAAAAAAAAAs4BWZiEsEqWhK19nYaV4QcF138FxXN6HstV8irxYgJM="
+        ],
+        "value": "AAAAEQAAAAEAAAACAAAADwAAAAR0ZWFtAAAAAwAAAAEAAAAPAAAACHdlaWdodGVkAAAAAwANH2A=",
+        "tx_hash": "0000043c0000043c0000043c0000043c0000043c0000043c0000043c0000043c"
+      },
+      "occurred_at": "2026-08-25T00:18:04.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1091,
+      "event_index": 0,
+      "name": "track_ranked",
+      "payload": {
+        "topics": [
+          "AAAADwAAAAx0cmFja19yYW5rZWQ=",
+          "AAAADwAAAAhwYXltZW50cw=="
+        ],
+        "value": "AAAAEQAAAAEAAAABAAAADwAAAAZyYW5rZWQAAAAAAAMAAAAB",
+        "tx_hash": "0000044300000443000004430000044300000443000004430000044300000443"
+      },
+      "occurred_at": "2026-08-25T00:18:11.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1098,
+      "event_index": 0,
+      "name": "prize_paid",
+      "payload": {
+        "topics": [
+          "AAAADwAAAApwcml6ZV9wYWlkAAA=",
+          "AAAAEgAAAAAAAAAANg23HKrnOj0iTKaed+oDrqfnb4Ejxmi9nCJTdnNpHBg="
+        ],
+        "value": "AAAAEQAAAAEAAAAEAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAnEAAAADwAAAARyYW5rAAAAAwAAAAEAAAAPAAAABHRlYW0AAAADAAAAAQAAAA8AAAAFdHJhY2sAAAAAAAAPAAAACHBheW1lbnRz",
+        "tx_hash": "0000044a0000044a0000044a0000044a0000044a0000044a0000044a0000044a"
+      },
+      "occurred_at": "2026-08-25T00:18:18.000Z"
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1105,
+      "event_index": 0,
+      "name": "prize_paid",
+      "payload": {
+        "topics": [
+          "AAAADwAAAApwcml6ZV9wYWlkAAA=",
+          "AAAAEgAAAAAAAAAA+0QIsmKNkBH++R4UXqRqiUvKlp/jSev4Pw58VNGFIjY="
+        ],
+        "value": "AAAAEQAAAAEAAAAEAAAADwAAAAZhbW91bnQAAAAAAAp/////////////////////AAAADwAAAARyYW5rAAAAAwAAAAEAAAAPAAAABHRlYW0AAAADAAAAAQAAAA8AAAAFdHJhY2sAAAAAAAAPAAAACHBheW1lbnRz",
+        "tx_hash": "0000045100000451000004510000045100000451000004510000045100000451"
+      },
+      "occurred_at": "2026-08-25T00:18:25.000Z"
+    }
+  ],
+  "reads": [
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1014,
+      "kind": "constitution",
+      "key": "",
+      "data": {
+        "visibility": 0,
+        "prize_asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "judges": [
+          "GCZYAVTGEEWBFJNBFNPWOYNFPBA4C5O7YFYVZXUHWLKXZCV4LCAJH2QC"
+        ]
+      }
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1077,
+      "kind": "submission",
+      "key": "1",
+      "data": {
+        "uri": "ipfs://cid"
+      }
+    },
+    {
+      "contract_id": "CCQ7LAZ7TH3DPWK3MCL2JFOM3JLMK6UKFTOMR2TERRXVLYBZ55LEHHNB",
+      "ledger": 1091,
+      "kind": "ranking",
+      "key": "payments",
+      "data": {
+        "placements": [
+          {
+            "rank": 1,
+            "team": 1,
+            "final_score": 688000,
+            "judge_average": 860000,
+            "community": 0,
+            "decided_by": 0
+          }
+        ]
+      }
+    }
+  ]
+}
