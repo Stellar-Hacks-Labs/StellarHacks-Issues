@@ -105,6 +105,11 @@ export async function holds(address: string, asset: PrizeAsset): Promise<boolean
     return true;
   }
 
+  /* A contract account holds a SAC balance without a classic trustline. */
+  if (/^C[A-Z2-7]{55}$/.test(address)) {
+    return true;
+  }
+
   const [{ Asset, StrKey, xdr }, rpc] = await Promise.all([
     import("@stellar/stellar-sdk/base"),
     import("@stellar/stellar-sdk/rpc"),
@@ -147,6 +152,10 @@ export async function holds(address: string, asset: PrizeAsset): Promise<boolean
  */
 export async function accept(address: string, asset: PrizeAsset): Promise<Accepted> {
   if (asset.kind !== "issued") {
+    return { ok: true };
+  }
+
+  if (/^C[A-Z2-7]{55}$/.test(address)) {
     return { ok: true };
   }
 

@@ -62,15 +62,15 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
 /**
  * The constitution shape this build understands.
  *
- * It is seven because undirected deposits beyond the prize table gained a
- * declared route out. A hackathon created before that has no surplus field,
- * and a build that assumed one would misread where leftover money goes. The
- * number is here rather than imported from the contract because nothing on
- * this side can import Rust; it has to match `CONSTITUTION_VERSION` in
+ * It is nine because the vote method is now a frozen field. A hackathon
+ * created before that has no method, and a build that assumed ranked
+ * preferences would mis-tally a points ballot. The number is here rather
+ * than imported from the contract because nothing on this side can import
+ * Rust; it has to match `CONSTITUTION_VERSION` in
  * `contracts/hackathon-core/src/constitution/document.rs`, and the fixtures
  * both languages read are what catch it when it does not.
  */
-export const CONSTITUTION_VERSION = 8;
+export const CONSTITUTION_VERSION = 9;
 
 export interface Rules {
   /**
@@ -146,6 +146,11 @@ export interface Rules {
    */
   votePower: number;
   maxChoices: number;
+  /**
+   * How ballots are cast. Zero is the points method every event before
+   * version nine ran; one is ranked preferences counted by Borda score.
+   */
+  voteMethod: number;
   /**
    * How far each deadline may still move, as the rules announced it.
    *
@@ -352,6 +357,7 @@ function shape(raw: Record<string, unknown>): Rules {
     communityBps: Number(vote["community_bps"] ?? 0),
     votePower: Number(vote["power"] ?? 0),
     maxChoices: Number(vote["max_choices"] ?? 0),
+    voteMethod: voteMethodOf(vote["method"]),
     extensions: extensionsOf(raw["extensions"]),
     settlementDelay: delayOf(discretion["settlement"]),
     sponsorship: sponsorshipOf(raw["sponsorship"]),
@@ -601,4 +607,20 @@ function digestOf(value: unknown): string | null {
   const text = Array.from(value, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
   return /^0+$/.test(text) ? null : text;
+}
+
+/**
+ * Ranked preferences are one; everything else, including a document locked
+ * before the method existed, is the points ballot those events ran.
+ */
+function voteMethodOf(raw: unknown): number {
+  if (raw === 1 || raw === "1" || raw === "Ranked") {
+    return 1;
+  }
+
+  if (typeof raw === "object" && raw !== null && (raw as { tag?: string }).tag === "Ranked") {
+    return 1;
+  }
+
+  return 0;
 }

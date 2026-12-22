@@ -424,6 +424,103 @@ fn a_finished_ranking_matches_what_the_sdk_recomputes() {
     );
 }
 
+/// The Borda totals both languages have to reach from the same ranked ballots.
+///
+/// Ranking identity for this method is the community weights: once those
+/// match, the existing ranking formula is shared. The fixture is the referee
+/// rather than a comparison of the two implementations against each other.
+#[test]
+fn ranked_borda_totals_match_the_shared_fixture() {
+    use crate::ballot::borda_points;
+
+    let text = fixture!("ranked-borda.txt");
+    let mut lines = text.lines();
+    let max_ranks: u32 = lines
+        .next()
+        .unwrap()
+        .strip_prefix("max_ranks=")
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let mut weights = [0u32; 4];
+    let mut expected = [0u32; 4];
+    let mut top = 0u32;
+
+    for line in lines {
+        if let Some(rest) = line.strip_prefix("ballot ") {
+            let parts: std::vec::Vec<&str> = rest.split(' ').collect();
+            let mut at = 0;
+            while at + 1 < parts.len() {
+                let team: u32 = parts[at].strip_prefix("team=").unwrap().parse().unwrap();
+                let rank: u32 = parts[at + 1]
+                    .strip_prefix("rank=")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                weights[team as usize] += borda_points(rank, max_ranks);
+                at += 2;
+            }
+        } else if let Some(rest) = line.strip_prefix("weight ") {
+            let mut fields = rest.split(' ');
+            let team: u32 = fields
+                .next()
+                .unwrap()
+                .strip_prefix("team=")
+                .unwrap()
+                .parse()
+                .unwrap();
+            let value: u32 = fields
+                .next()
+                .unwrap()
+                .strip_prefix("value=")
+                .unwrap()
+                .parse()
+                .unwrap();
+            expected[team as usize] = value;
+        } else if let Some(rest) = line.strip_prefix("top_weight=") {
+            top = rest.parse().unwrap();
+        }
+    }
+
+    assert_eq!(&weights[1..], &expected[1..]);
+    assert_eq!(weights.iter().copied().max().unwrap(), top);
+
+    /* Same ballots, same Borda totals, same community-only order. The fixture
+    is the ranking both languages have to publish, not a comparison of the two
+    implementations against each other. */
+    let mut order: std::vec::Vec<(u32, u32)> =
+        (1..=3).map(|team| (team, weights[team as usize])).collect();
+    order.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
+
+    let expected_ranking: std::vec::Vec<(u32, u32)> = fixture!("ranked-borda.txt")
+        .lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("ranking ")?;
+            let mut fields = rest.split(' ');
+            let rank: u32 = fields
+                .next()
+                .unwrap()
+                .strip_prefix("rank=")
+                .unwrap()
+                .parse()
+                .unwrap();
+            let team: u32 = fields
+                .next()
+                .unwrap()
+                .strip_prefix("team=")
+                .unwrap()
+                .parse()
+                .unwrap();
+            Some((rank, team))
+        })
+        .collect();
+
+    for (index, (rank, team)) in expected_ranking.iter().enumerate() {
+        assert_eq!(*rank, (index as u32) + 1);
+        assert_eq!(order[index].0, *team);
+    }
+}
 
 #[test]
 fn a_fallback_ranking_matches_the_shared_fixture() {

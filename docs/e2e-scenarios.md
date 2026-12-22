@@ -10,5 +10,6 @@
 - Vote sealed: the ballot is not revealed before the reveal.
 - Cancellation: a cancelled event says that it was cancelled.
 - Disqualification: the project remains in the results. The decision is a record, not a deletion.
+- Passkey: a virtual authenticator creates a credential and signs a challenge.
 
 Each one signs only through the wallet stub, which calls `assertTestKey`.

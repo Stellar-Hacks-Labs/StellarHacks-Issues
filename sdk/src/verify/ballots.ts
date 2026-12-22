@@ -18,12 +18,45 @@ export interface BallotTally {
   topVotes: number;
 }
 
-export function tallyBallots(disclosures: Disclosures): BallotTally {
+/**
+ * Borda points for one rank on a ballot that may name `maxRanks` projects.
+ *
+ * First place is worth `maxRanks`, last place on a full ballot is worth one,
+ * and a rank outside that range is worth nothing. The contract uses the same
+ * arithmetic, so a recount of ranked ballots lands on the published weights.
+ */
+export function bordaPoints(rank: number, maxRanks: number): number {
+  if (rank < 1 || rank > maxRanks) {
+    return 0;
+  }
+
+  return maxRanks - rank + 1;
+}
+
+function rankedMethod(constitution?: Constitution): boolean {
+  if (constitution === undefined) {
+    return false;
+  }
+
+  const method = constitution.vote.method as unknown;
+  return (
+    method === 1 ||
+    method === "Ranked" ||
+    (typeof method === "object" &&
+      method !== null &&
+      (method as { tag?: string }).tag === "Ranked")
+  );
+}
+
+export function tallyBallots(disclosures: Disclosures, constitution?: Constitution): BallotTally {
   const weights: Record<number, number> = {};
+  const ranked = rankedMethod(constitution);
+  const maxRanks = constitution?.vote.max_choices ?? 0;
 
   for (const ballot of disclosures.ballots) {
     for (const choice of ballot.choices) {
-      weights[choice.team] = (weights[choice.team] ?? 0) + choice.weight;
+      const add = ranked ? bordaPoints(choice.weight, maxRanks) : choice.weight;
+      weights[choice.team] = (weights[choice.team] ?? 0) + add;
     }
   }
 
@@ -42,9 +75,9 @@ export function tallyBallots(disclosures: Disclosures): BallotTally {
 export function checkBallotTallies(
   disclosures: Disclosures,
   published: Record<number, number>,
-  _constitution?: Constitution,
+  constitution?: Constitution,
 ): Check[] {
-  const derived = tallyBallots(disclosures);
+  const derived = tallyBallots(disclosures, constitution);
   const teams = new Set([
     ...Object.keys(derived.weights).map(Number),
     ...Object.keys(published).map(Number),

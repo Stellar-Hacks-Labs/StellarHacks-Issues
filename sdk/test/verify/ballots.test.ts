@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { checkBallotTallies, tallyBallots } from "../../src/verify/ballots.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { bordaPoints, checkBallotTallies, tallyBallots } from "../../src/verify/ballots.js";
 import { loadReference } from "./fixtures.js";
 
 describe("ballot tallies recount from disclosures", () => {
@@ -24,5 +27,42 @@ describe("ballot tallies recount from disclosures", () => {
     const checks = checkBallotTallies(loaded.disclosures, { 1: 99, 2: 7 }, loaded.constitution);
 
     expect(checks.some((check) => !check.ok)).toBe(true);
+  });
+
+  it("recounts ranked ballots to the Borda totals the contract publishes", () => {
+    const path = join(import.meta.dirname, "..", "..", "..", "fixtures", "ranked-borda.txt");
+    const lines = readFileSync(path, "utf8").trim().split("\n");
+    const maxRanks = Number(lines[0]!.split("=")[1]);
+    const ballots = lines
+      .filter((line) => line.startsWith("ballot "))
+      .map((line) => {
+        const fields = line.split(" ").slice(1);
+        const choices = [];
+        for (let i = 0; i < fields.length; i += 2) {
+          choices.push({
+            team: Number(fields[i]!.split("=")[1]),
+            weight: Number(fields[i + 1]!.split("=")[1]),
+          });
+        }
+        return { voter: "G", choices };
+      });
+    const expected: Record<number, number> = {};
+    for (const line of lines.filter((entry) => entry.startsWith("weight "))) {
+      const team = Number(line.split(" ")[1]!.split("=")[1]);
+      expected[team] = Number(line.split(" ")[2]!.split("=")[1]);
+    }
+    const top = Number(lines.find((line) => line.startsWith("top_weight="))!.split("=")[1]);
+
+    const tally = tallyBallots(
+      { scorecards: [], ballots },
+      {
+        vote: { method: 1, max_choices: maxRanks },
+      } as never,
+    );
+
+    expect(tally.weights).toEqual(expected);
+    expect(tally.topVotes).toBe(top);
+    expect(bordaPoints(1, 3)).toBe(3);
+    expect(bordaPoints(3, 3)).toBe(1);
   });
 });

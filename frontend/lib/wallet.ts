@@ -222,6 +222,12 @@ export async function onTheSameNetwork(): Promise<boolean> {
  * an envelope with a signature on it, ready to submit.
  */
 export async function signTransaction(xdr: string, from?: string): Promise<string> {
+  const { signingWithPasskey } = await import("./passkey/sign");
+
+  if (signingWithPasskey(from)) {
+    throw new Error("A passkey wallet is sponsored, so this transaction is not signed here.");
+  }
+
   const instance = await kit();
 
   try {
@@ -270,6 +276,12 @@ function shorten(address: string): string {
  * responsible for saying so when it lapses.
  */
 export async function signAuthEntry(xdr: string): Promise<string> {
+  const { signingWithPasskey } = await import("./passkey/sign");
+
+  if (signingWithPasskey()) {
+    throw new Error("A passkey wallet signs authorization entries through its own ceremony.");
+  }
+
   const instance = await kit();
 
   try {
@@ -293,6 +305,12 @@ export async function signAuthEntry(xdr: string): Promise<string> {
  * team has no name.
  */
 export async function proveAddressHex(address: string, challenge: string): Promise<string> {
+  const { signingWithPasskey, proveWithPasskeyHex } = await import("./passkey/sign");
+
+  if (signingWithPasskey(address)) {
+    return proveWithPasskeyHex(challenge);
+  }
+
   const raw = atob(await proveAddress(address, challenge));
   let out = "";
 
@@ -312,6 +330,12 @@ export async function proveAddressHex(address: string, challenge: string): Promi
  * like it moves money when it does not.
  */
 export async function proveAddress(address: string, challenge: string): Promise<string> {
+  const { signingWithPasskey, proveWithPasskey } = await import("./passkey/sign");
+
+  if (signingWithPasskey(address)) {
+    return proveWithPasskey(challenge);
+  }
+
   const instance = await kit();
 
   try {

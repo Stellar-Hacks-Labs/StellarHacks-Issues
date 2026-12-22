@@ -186,6 +186,7 @@ mod test {
             community_bps,
             power: crate::constitution::DEFAULT_VOTE_POWER,
             max_choices: crate::constitution::DEFAULT_MAX_CHOICES,
+            method: crate::constitution::VoteMethod::Points,
         }
     }
 

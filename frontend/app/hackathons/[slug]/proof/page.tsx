@@ -108,7 +108,11 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                 {rules.communityBps > 0 && (
                   <Line
                     label="One ballot"
-                    value={`${rules.votePower} points across at most ${rules.maxChoices} projects`}
+                    value={
+                      rules.voteMethod === 1
+                        ? `Ranked preferences, up to ${rules.maxChoices} projects, Borda count`
+                        : `${rules.votePower} points across at most ${rules.maxChoices} projects`
+                    }
                     plain
                   />
                 )}

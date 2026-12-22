@@ -142,6 +142,23 @@ export interface PaymentRow {
   tx_hash: string;
 }
 
+/**
+ * A public act by a judge, or the resolution of a case they may have signed.
+ *
+ * Kept apart from `scores` because a recusal and a disqualification vote are
+ * not scorecards, and a profile that counted sealed marks would be inventing
+ * evidence the reveal has not published yet.
+ */
+export interface JudgeActionRow {
+  contract_id: string;
+  ledger: number;
+  event_index: number;
+  name: "JudgeRecused" | "DisqualificationApproved" | "DisqualificationResolved";
+  judge: string | null;
+  team_id: number;
+  upheld: boolean | null;
+}
+
 /** Every derived table, as one value. */
 export interface Projection {
   hackathon_state: HackathonStateRow[];
@@ -152,6 +169,7 @@ export interface Projection {
   scorecard_commitments: CommitmentRow[];
   results: ResultRow[];
   payments: PaymentRow[];
+  judge_actions: JudgeActionRow[];
 }
 
 /** The phases, numbered as the contract numbers them. */

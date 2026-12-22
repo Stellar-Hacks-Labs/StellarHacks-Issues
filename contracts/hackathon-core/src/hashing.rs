@@ -198,6 +198,11 @@ mod test {
         assert_ne!(hash_constitution(&env, &changed), original, "vote");
 
         let mut changed = base.clone();
+        changed.vote.method = crate::constitution::VoteMethod::Ranked;
+        changed.vote.power = 0;
+        assert_ne!(hash_constitution(&env, &changed), original, "vote.method");
+
+        let mut changed = base.clone();
         changed.visibility = ProjectVisibility::Participants;
         assert_ne!(hash_constitution(&env, &changed), original, "visibility");
 

@@ -1,0 +1,39 @@
+{
+  "code": 0,
+  "data": {
+    "id": 1842,
+    "uname": "stellar-meridian",
+    "title": "Stellar Meridian Hackathon",
+    "description": "A weekend of on-chain payments.",
+    "url": "https://dorahacks.io/hackathon/stellar-meridian",
+    "tracks": [
+      { "id": 11, "name": "Payments" },
+      { "id": 12, "name": "Tooling" }
+    ],
+    "buidls": [
+      {
+        "buidl_id": 501,
+        "name": "Ledger Lantern",
+        "vision": "Streams payments to a wallet.",
+        "github_url": "https://github.com/ada-lovelace/lantern",
+        "demo_url": "https://lantern.example.org/",
+        "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "track": "Payments",
+        "prizes": ["Best Use of Stellar"],
+        "owner": { "username": "ada", "github_username": "ada-lovelace" },
+        "members": [
+          { "username": "ada", "github_username": "ada-lovelace" },
+          { "username": "lin", "github": "https://github.com/lin-archive" }
+        ]
+      },
+      {
+        "buidl_id": 502,
+        "title": "Tiny Tab",
+        "description": "A tab for shared expenses.",
+        "github_page": "https://github.com/sam-builder/tiny-tab",
+        "tracks": [{ "name": "Tooling" }],
+        "hackers": [{ "handle": "sam", "github_id": "sam-builder" }]
+      }
+    ]
+  }
+}

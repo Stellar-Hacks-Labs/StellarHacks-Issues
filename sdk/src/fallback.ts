@@ -7,7 +7,7 @@
  */
 
 export type MissingJudgeFallback =
-  | { tag: "Exclude"; values: undefined }
+  | { tag: "Exclude"; values?: undefined | void }
   | { tag: "RankAvailable"; values: readonly [number] }
   | { tag: "Reassign"; values: readonly [number] };
 

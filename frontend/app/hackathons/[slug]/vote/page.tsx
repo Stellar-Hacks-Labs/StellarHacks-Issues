@@ -64,6 +64,8 @@ export default async function Vote({ params }: PageProps<"/hackathons/[slug]/vot
           }))}
           power={rules?.votePower ?? 0}
           maxChoices={rules?.maxChoices ?? 0}
+          method={rules?.voteMethod ?? 0}
+          communityBps={rules?.communityBps ?? 0}
           revealAt={rules?.schedule.judgingCloses ?? null}
         />
       </div>

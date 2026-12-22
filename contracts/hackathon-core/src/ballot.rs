@@ -10,13 +10,32 @@ use crate::errors::Error;
 // what they thought of the field. Both are defensible; the second is the one
 // the rules can express, and a hackathon that wants the first locks a power of
 // one and a single choice.
+//
+// Under ranked preferences the same pair is reused: `weight` is the rank, one
+// for first place, and the Borda count turns that rank into points at tally
+// time. Keeping one sealed shape means the leaf encoding does not fork.
 #[contracttype]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct VoteChoice {
     pub team: u32,
     /// Whole points, never zero: a choice worth nothing is not a choice, and
     /// allowing it would let a ballot name a project without backing it.
+    /// Under ranked preferences this is the rank rather than the points.
     pub weight: u32,
+}
+
+/// Borda points for one rank on a ballot that may name `max_ranks` projects.
+//
+// First place is worth `max_ranks`, last place on a full ballot is worth one,
+// and a rank outside `1..=max_ranks` is worth nothing. Truncated ballots keep
+// the same scale, so ranking only a first choice still awards `max_ranks` to
+// that project rather than inventing a second scale for short lists.
+pub fn borda_points(rank: u32, max_ranks: u32) -> u32 {
+    if rank == 0 || rank > max_ranks {
+        return 0;
+    }
+
+    max_ranks - rank + 1
 }
 
 /// Checks a ballot against the rules that were frozen before anybody voted.
@@ -30,6 +49,10 @@ pub struct VoteChoice {
 pub fn validate_ballot(choices: &Vec<VoteChoice>, policy: &VotePolicy) -> Result<(), Error> {
     if choices.is_empty() || choices.len() > policy.max_choices {
         return Err(Error::BallotMalformed);
+    }
+
+    if policy.ranked_preferences() {
+        return validate_ranked(choices, policy.max_choices);
     }
 
     let mut spent = 0u32;
@@ -66,6 +89,47 @@ pub fn validate_ballot(choices: &Vec<VoteChoice>, policy: &VotePolicy) -> Result
     Ok(())
 }
 
+/// Ranked ballots keep the same canonical team order as points ballots.
+///
+/// Preference lives in the rank carried as `weight`, not in the sequence, so
+/// the leaf encoding and the collection service's ascending check stay the
+/// same shape. Ranks must be exactly `1..=len` with no gaps and no repeats:
+/// a gap would invent a place nobody named, and a repeat would give one voter
+/// two firsts.
+fn validate_ranked(choices: &Vec<VoteChoice>, max_ranks: u32) -> Result<(), Error> {
+    let mut highest = 0u32;
+    let count = choices.len();
+
+    for choice in choices.iter() {
+        if choice.team <= highest {
+            return Err(Error::BallotMalformed);
+        }
+
+        if choice.weight == 0 || choice.weight > count || choice.weight > max_ranks {
+            return Err(Error::BallotMalformed);
+        }
+
+        highest = choice.team;
+    }
+
+    /* Every rank from one to the length has to appear once. Checking the set
+    after the walk rather than with a bit mask keeps the rule independent of
+    how wide a ballot the organizer allowed. */
+    for rank in 1..=count {
+        let mut found = 0u32;
+        for choice in choices.iter() {
+            if choice.weight == rank {
+                found += 1;
+            }
+        }
+        if found != 1 {
+            return Err(Error::BallotMalformed);
+        }
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -78,6 +142,17 @@ mod test {
             community_bps: 3_000,
             power: 10,
             max_choices: 3,
+            method: crate::constitution::VoteMethod::Points,
+        }
+    }
+
+    fn ranked_policy() -> VotePolicy {
+        VotePolicy {
+            judge_bps: 0,
+            community_bps: 10_000,
+            power: 0,
+            max_choices: 3,
+            method: crate::constitution::VoteMethod::Ranked,
         }
     }
 
@@ -200,5 +275,65 @@ mod test {
             validate_ballot(&absurd, &policy()),
             Err(Error::BallotMalformed)
         );
+    }
+
+    #[test]
+    fn a_ranked_ballot_of_three_distinct_ranks_is_accepted() {
+        let env = Env::default();
+        let ranked = vec![&env, choice(1, 2), choice(2, 1), choice(4, 3)];
+
+        assert_eq!(validate_ballot(&ranked, &ranked_policy()), Ok(()));
+    }
+
+    #[test]
+    fn a_ranked_ballot_may_name_fewer_projects_than_the_ceiling() {
+        let env = Env::default();
+        let short = vec![&env, choice(2, 1)];
+
+        assert_eq!(validate_ballot(&short, &ranked_policy()), Ok(()));
+    }
+
+    /// Two firsts would let one voter count as two people preferring the same
+    /// place, which is the ranked form of naming a project twice.
+    #[test]
+    fn a_ranked_ballot_cannot_repeat_a_rank() {
+        let env = Env::default();
+        let doubled = vec![&env, choice(1, 1), choice(2, 1)];
+
+        assert_eq!(
+            validate_ballot(&doubled, &ranked_policy()),
+            Err(Error::BallotMalformed)
+        );
+    }
+
+    #[test]
+    fn a_ranked_ballot_cannot_skip_a_rank() {
+        let env = Env::default();
+        let skipped = vec![&env, choice(1, 1), choice(2, 3)];
+
+        assert_eq!(
+            validate_ballot(&skipped, &ranked_policy()),
+            Err(Error::BallotMalformed)
+        );
+    }
+
+    #[test]
+    fn a_ranked_ballot_wider_than_the_ceiling_is_refused() {
+        let env = Env::default();
+        let four = vec![&env, choice(1, 1), choice(2, 2), choice(3, 3), choice(4, 4)];
+
+        assert_eq!(
+            validate_ballot(&four, &ranked_policy()),
+            Err(Error::BallotMalformed)
+        );
+    }
+
+    #[test]
+    fn borda_awards_the_ceiling_to_first_place_and_one_to_last() {
+        assert_eq!(borda_points(1, 3), 3);
+        assert_eq!(borda_points(2, 3), 2);
+        assert_eq!(borda_points(3, 3), 1);
+        assert_eq!(borda_points(0, 3), 0);
+        assert_eq!(borda_points(4, 3), 0);
     }
 }

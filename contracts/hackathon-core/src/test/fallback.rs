@@ -19,10 +19,7 @@ fn payments() -> soroban_sdk::Symbol {
 
 /// Two teams enter payments; the first is scored by every judge, the second by
 /// only the first `second_scores` of them.
-fn ranked_with(
-    fallback: MissingJudgeFallback,
-    second_scores: u32,
-) -> (Fixture, Vec<u32>) {
+fn ranked_with(fallback: MissingJudgeFallback, second_scores: u32) -> (Fixture, Vec<u32>) {
     let fixture = Fixture::funded_and_open_with(|constitution| {
         constitution.missing_judge_fallback = fallback;
     });
@@ -66,22 +63,10 @@ fn ranked_with(
             .unwrap()
             .judge;
 
-        cards.push_back(scorecard(
-            &judge,
-            teams.get(0).unwrap(),
-            90,
-            80,
-            &env,
-        ));
+        cards.push_back(scorecard(&judge, teams.get(0).unwrap(), 90, 80, &env));
 
         if index < second_scores {
-            cards.push_back(scorecard(
-                &judge,
-                teams.get(1).unwrap(),
-                40,
-                30,
-                &env,
-            ));
+            cards.push_back(scorecard(&judge, teams.get(1).unwrap(), 40, 30, &env));
         }
     }
 

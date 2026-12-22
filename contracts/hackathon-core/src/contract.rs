@@ -2030,6 +2030,21 @@ impl HackathonCore {
         let constitution = storage::load_constitution(&env)?;
         validate_ballot(&choices, &constitution.vote)?;
 
+        /* Ranked preferences refuse a self-vote. The points method still
+        allows one, which is decision 25; ranked-choice is the module the
+        issue asked to close that door on, because a ranking of your own
+        project as first would otherwise buy the whole Borda first-place
+        score. Every team the voter belongs to is checked, including when
+        the rules allow more than one. */
+        if constitution.vote.ranked_preferences() {
+            let membership = storage::load_membership(&env, &voter);
+            for choice in choices.iter() {
+                if membership.iter().any(|team| team == choice.team) {
+                    return Err(Error::BallotMalformed);
+                }
+            }
+        }
+
         /* Marked before the points are placed, so a ballot whose every choice
         turns out to be ruled out still uses the wallet up. */
         storage::mark_voted(&env, &voter);
@@ -2039,7 +2054,12 @@ impl HackathonCore {
             // project nobody entered is refused here rather than counted into
             // a total for a team that was never created.
             if storage::load_submission(&env, choice.team)?.is_valid() {
-                storage::add_vote_weight(&env, choice.team, choice.weight);
+                let weight = if constitution.vote.ranked_preferences() {
+                    crate::ballot::borda_points(choice.weight, constitution.vote.max_choices)
+                } else {
+                    choice.weight
+                };
+                storage::add_vote_weight(&env, choice.team, weight);
             }
         }
 

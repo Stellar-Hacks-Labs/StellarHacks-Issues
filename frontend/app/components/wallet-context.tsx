@@ -67,9 +67,35 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       The key belongs to the kit. Reading it here couples us to a detail of
       theirs, and the alternative is importing the whole library to ask.
     */
+    void import("../../lib/passkey/session").then(({ readPasskeySession }) => {
+      if (!alive) {
+        return;
+      }
+
+      const passkey = readPasskeySession();
+
+      if (passkey !== null) {
+        setWallet({ address: passkey.contractId, wallet: "Passkey", id: "passkey" });
+        setKnown(true);
+        return;
+      }
+
+      if (window.localStorage.getItem("stelhacks.passkey.v1") !== null) {
+        setKnown(true);
+      }
+    });
+
+    if (window.localStorage.getItem("stelhacks.passkey.v1") !== null) {
+      return () => {
+        alive = false;
+      };
+    }
+
     if (window.localStorage.getItem("@StellarWalletsKit/selectedModuleId") === null) {
       setKnown(true);
-      return;
+      return () => {
+        alive = false;
+      };
     }
 
     void (async () => {
@@ -117,11 +143,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const chosen = await openPicker();
 
     if (chosen !== null) {
+      const { clearPasskeySession } = await import("../../lib/passkey/session");
+      clearPasskeySession();
       setWallet(chosen);
     }
   }, []);
 
   const disconnect = useCallback(async () => {
+    const { clearPasskeySession, readPasskeySession } = await import("../../lib/passkey/session");
+
+    if (readPasskeySession() !== null) {
+      clearPasskeySession();
+      setWallet(null);
+      return;
+    }
+
     await forget();
     setWallet(null);
   }, []);

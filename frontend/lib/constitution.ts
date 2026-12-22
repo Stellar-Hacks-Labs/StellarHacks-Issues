@@ -416,6 +416,11 @@ export async function createArgs(organizer: string, draft: Draft) {
       community_bps: draft.communityBps,
       power: draft.communityBps > 0 ? VOTE_POWER : 0,
       max_choices: draft.communityBps > 0 ? MAX_CHOICES : 0,
+      /* Points is the method the form still writes. Ranked preferences are a
+         frozen field the contract now hashes, and an organizer who wants them
+         locks method one; leaving the form on points keeps existing events
+         on the ballot they already know. */
+      method: 0,
     },
 
     /* Written as a number because a Soroban enum whose variants carry no

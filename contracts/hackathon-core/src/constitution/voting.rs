@@ -2,6 +2,25 @@ use soroban_sdk::contracttype;
 
 use crate::errors::Error;
 
+/// How a community ballot is cast and counted.
+//
+// Frozen with the rest of the constitution. An organizer who could switch
+// methods after the lock would be rewriting ballots that had already been
+// sealed under the other one.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum VoteMethod {
+    /// Each wallet places `power` points across at most `max_choices` projects.
+    /// This is the method every hackathon locked before version nine ran.
+    Points = 0,
+    /// Each wallet ranks up to `max_choices` projects. The community tally is
+    /// a Borda count: first place on a ballot of `max_choices` ranks is worth
+    /// `max_choices` points, last place is worth one, and an unranked project
+    /// is worth nothing. Documented in `docs/decisions.md`.
+    Ranked = 1,
+}
+
 /// The judge and community shares are expressed in basis points and always add
 /// up to this total.
 pub const VOTE_SPLIT_TOTAL_BPS: u32 = 10_000;
@@ -46,7 +65,13 @@ pub struct VotePolicy {
     // A ceiling rather than a quota: a voter backing one project puts
     // everything on it, and this is what stops a ballot from being spread so
     // thin that it says nothing while still counting everywhere.
+    //
+    // Under ranked preferences this is the most ranks a ballot may name, and
+    // it is also the Borda scale: first place is worth this many points.
     pub max_choices: u32,
+    /// How ballots are cast. Hashed with the rest of the policy so a lock
+    /// freezes the method along with the split.
+    pub method: VoteMethod,
 }
 
 impl VotePolicy {
@@ -57,6 +82,7 @@ impl VotePolicy {
             community_bps: 0,
             power: 0,
             max_choices: 0,
+            method: VoteMethod::Points,
         }
     }
 
@@ -69,7 +95,24 @@ impl VotePolicy {
             community_bps: VOTE_SPLIT_TOTAL_BPS,
             power: DEFAULT_VOTE_POWER,
             max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Points,
         }
+    }
+
+    /// A crowd vote counted by Borda rank rather than by points placed.
+    pub fn ranked() -> VotePolicy {
+        VotePolicy {
+            judge_bps: 0,
+            community_bps: VOTE_SPLIT_TOTAL_BPS,
+            power: 0,
+            max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Ranked,
+        }
+    }
+
+    /// Whether this vote is the ranked-preference method.
+    pub fn ranked_preferences(&self) -> bool {
+        self.method == VoteMethod::Ranked
     }
 
     /// Whether there is a community vote to run at all.
@@ -108,7 +151,18 @@ impl VotePolicy {
         ballots, which reads to anybody checking it as a community vote that was
         configured and then quietly switched off. */
         if !self.community_vote_enabled() {
-            if self.power != 0 || self.max_choices != 0 {
+            if self.power != 0 || self.max_choices != 0 || self.method != VoteMethod::Points {
+                return Err(Error::ConstitutionInvalid);
+            }
+
+            return Ok(());
+        }
+
+        if self.ranked_preferences() {
+            /* Ranked ballots do not spend a points budget. A document that
+            still named one would be describing two methods at once, and a
+            reader could not tell which of them the tally would follow. */
+            if self.power != 0 || self.max_choices == 0 {
                 return Err(Error::ConstitutionInvalid);
             }
 
@@ -140,6 +194,7 @@ mod test {
             community_bps,
             power: DEFAULT_VOTE_POWER,
             max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Points,
         }
     }
 
@@ -239,6 +294,27 @@ mod test {
         let mut contradictory = VotePolicy::judges_only();
         contradictory.power = DEFAULT_VOTE_POWER;
         contradictory.max_choices = DEFAULT_MAX_CHOICES;
+
+        assert_eq!(contradictory.validate(), Err(Error::ConstitutionInvalid));
+    }
+
+    #[test]
+    fn a_ranked_community_vote_needs_ranks_and_no_points_budget() {
+        assert_eq!(VotePolicy::ranked().validate(), Ok(()));
+
+        let mut budgeted = VotePolicy::ranked();
+        budgeted.power = DEFAULT_VOTE_POWER;
+        assert_eq!(budgeted.validate(), Err(Error::ConstitutionInvalid));
+
+        let mut empty = VotePolicy::ranked();
+        empty.max_choices = 0;
+        assert_eq!(empty.validate(), Err(Error::ConstitutionInvalid));
+    }
+
+    #[test]
+    fn a_judges_only_split_cannot_name_the_ranked_method() {
+        let mut contradictory = VotePolicy::judges_only();
+        contradictory.method = VoteMethod::Ranked;
 
         assert_eq!(contradictory.validate(), Err(Error::ConstitutionInvalid));
     }

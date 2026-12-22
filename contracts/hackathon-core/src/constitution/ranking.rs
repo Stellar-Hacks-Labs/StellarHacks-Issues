@@ -250,8 +250,18 @@ mod test {
 
     #[test]
     fn exclude_leaves_a_short_bench_out() {
-        assert!(!admits_to_ranking(2, 3, &MissingJudgeFallback::Exclude, true));
-        assert!(admits_to_ranking(3, 3, &MissingJudgeFallback::Exclude, true));
+        assert!(!admits_to_ranking(
+            2,
+            3,
+            &MissingJudgeFallback::Exclude,
+            true
+        ));
+        assert!(admits_to_ranking(
+            3,
+            3,
+            &MissingJudgeFallback::Exclude,
+            true
+        ));
     }
 
     #[test]
