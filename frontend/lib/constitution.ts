@@ -202,6 +202,23 @@ export interface Draft {
    */
   extensions: { times: number; seconds: number };
   /**
+   * Prize positions split into an immediate payment and later milestones.
+   *
+   * Empty means every position is paid in full at settlement, which is what
+   * every hackathon before version ten did.
+   */
+  followOn?: {
+    track: string;
+    rank: number;
+    immediate: bigint;
+    milestones: {
+      amount: bigint;
+      descriptionHash: Uint8Array;
+      deadline: bigint;
+      judgeApprovals: number;
+    }[];
+  }[];
+  /**
    * What the platform takes, decided from the organizer's tier before the form
    * opened and frozen into the document at the lock like everything else.
    *
@@ -557,6 +574,21 @@ export async function createArgs(organizer: string, draft: Draft) {
       max_extensions_per_deadline: draft.extensions.times,
       max_total_seconds_per_deadline: BigInt(draft.extensions.seconds),
     },
+
+    /* Empty until the create form offers a follow-on split. The field is
+       still written, because a missing field is an encoding error rather
+       than "no milestones". */
+    follow_on: (draft.followOn ?? []).map((plan) => ({
+      track: plan.track,
+      rank: plan.rank,
+      immediate: plan.immediate,
+      milestones: plan.milestones.map((milestone) => ({
+        amount: milestone.amount,
+        description_hash: Buffer.from(milestone.descriptionHash),
+        deadline: milestone.deadline,
+        judge_approvals: milestone.judgeApprovals,
+      })),
+    })),
   };
 
   return encoder.funcArgsToScVals("create", { organizer, constitution });

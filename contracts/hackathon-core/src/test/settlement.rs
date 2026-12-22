@@ -1662,3 +1662,279 @@ mod platform_fee {
         );
     }
 }
+
+fn milestone_plan(env: &soroban_sdk::Env, deadline: u64) -> crate::constitution::FollowOnPlan {
+    crate::constitution::FollowOnPlan {
+        track: payments(),
+        rank: 1,
+        immediate: 3_000,
+        milestones: vec![
+            env,
+            crate::constitution::MilestoneSpec {
+                amount: 2_000,
+                description_hash: BytesN::from_array(env, &[4u8; 32]),
+                deadline,
+                judge_approvals: 1,
+            },
+        ],
+    }
+}
+
+fn settled_with_milestone() -> Settled {
+    Settled::open_edited(1, |constitution| {
+        let deadline = constitution.schedule.judging_closes_at + 90 * 24 * 60 * 60;
+        constitution.follow_on = vec![&constitution.prize_tiers.env(), milestone_plan(constitution.prize_tiers.env(), deadline)];
+    })
+}
+
+/// Settlement pays only the immediate slice. The milestone stays in the vault.
+#[test]
+fn a_follow_on_prize_pays_the_immediate_slice_first() {
+    let settled = settled_with_milestone();
+    let captain = settled.winner(&payments(), 1);
+
+    assert_eq!(
+        settled.fixture.client.settle_prize(&payments(), &1, &captain),
+        3_000
+    );
+    assert_eq!(settled.token.balance(&captain), 3_000);
+    assert_eq!(
+        settled.fixture.client.try_complete().err(),
+        Some(Ok(Error::SettlementIncomplete))
+    );
+}
+
+#[test]
+fn a_partial_milestone_approval_cannot_pay() {
+    let settled = settled_with_milestone();
+    let captain = settled.winner(&payments(), 1);
+    settled.fixture.client.settle_prize(&payments(), &1, &captain);
+
+    let evidence = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
+    let reason = BytesN::from_array(&settled.fixture.env, &[1u8; 32]);
+    settled
+        .fixture
+        .client
+        .submit_milestone_evidence(&captain, &payments(), &1, &0, &evidence);
+
+    let organizer = settled.fixture.organizer.clone();
+    settled
+        .fixture
+        .client
+        .approve_milestone(&organizer, &payments(), &1, &0, &reason);
+
+    assert_eq!(
+        settled
+            .fixture
+            .client
+            .try_pay_milestone(&payments(), &1, &0, &captain)
+            .err(),
+        Some(Ok(Error::JudgeApprovalThresholdNotMet))
+    );
+}
+
+#[test]
+fn an_approved_milestone_pays_no_more_than_was_frozen() {
+    let settled = settled_with_milestone();
+    let captain = settled.winner(&payments(), 1);
+    settled.fixture.client.settle_prize(&payments(), &1, &captain);
+
+    let evidence = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
+    let reason = BytesN::from_array(&settled.fixture.env, &[1u8; 32]);
+    settled
+        .fixture
+        .client
+        .submit_milestone_evidence(&captain, &payments(), &1, &0, &evidence);
+
+    let organizer = settled.fixture.organizer.clone();
+    let judge = settled
+        .fixture
+        .client
+        .constitution()
+        .judges
+        .get(0)
+        .unwrap()
+        .judge;
+    settled
+        .fixture
+        .client
+        .approve_milestone(&organizer, &payments(), &1, &0, &reason);
+    settled
+        .fixture
+        .client
+        .approve_milestone(&judge, &payments(), &1, &0, &reason);
+
+    assert_eq!(
+        settled
+            .fixture
+            .client
+            .pay_milestone(&payments(), &1, &0, &captain),
+        2_000
+    );
+    assert_eq!(settled.token.balance(&captain), 5_000);
+    assert_eq!(
+        settled
+            .fixture
+            .client
+            .try_pay_milestone(&payments(), &1, &0, &captain)
+            .err(),
+        Some(Ok(Error::PrizeAlreadyPaid))
+    );
+    assert!(settled.fixture.client.milestone_decisions().len() >= 3);
+}
+
+#[test]
+fn an_expired_milestone_follows_the_refund_route() {
+    let settled = settled_with_milestone();
+    let captain = settled.winner(&payments(), 1);
+    settled.fixture.client.settle_prize(&payments(), &1, &captain);
+
+    let deadline = settled
+        .fixture
+        .client
+        .constitution()
+        .follow_on
+        .get(0)
+        .unwrap()
+        .milestones
+        .get(0)
+        .unwrap()
+        .deadline;
+    settled.fixture.env.ledger().set_timestamp(deadline + 1);
+
+    let organizer = settled.fixture.organizer.clone();
+    let before = settled.token.balance(&organizer);
+    assert_eq!(
+        settled.fixture.client.expire_milestone(&payments(), &1, &0),
+        2_000
+    );
+    assert_eq!(settled.token.balance(&organizer), before + 2_000);
+}
+
+#[test]
+fn a_rejected_milestone_cannot_be_paid() {
+    let settled = settled_with_milestone();
+    let captain = settled.winner(&payments(), 1);
+    settled.fixture.client.settle_prize(&payments(), &1, &captain);
+
+    let evidence = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
+    let reason = BytesN::from_array(&settled.fixture.env, &[1u8; 32]);
+    settled
+        .fixture
+        .client
+        .submit_milestone_evidence(&captain, &payments(), &1, &0, &evidence);
+
+    let organizer = settled.fixture.organizer.clone();
+    settled
+        .fixture
+        .client
+        .reject_milestone(&organizer, &payments(), &1, &0, &reason);
+
+    assert_eq!(
+        settled
+            .fixture
+            .client
+            .try_pay_milestone(&payments(), &1, &0, &captain)
+            .err(),
+        Some(Ok(Error::NotAuthorized))
+    );
+}
+
+#[test]
+fn expiry_refunds_only_the_unpaid_remainder() {
+    let settled = Settled::open_edited(2, |constitution| {
+        let deadline = constitution.schedule.judging_closes_at + 90 * 24 * 60 * 60;
+        constitution.follow_on = vec![
+            &constitution.prize_tiers.env(),
+            milestone_plan(constitution.prize_tiers.env(), deadline),
+        ];
+    });
+    let members = settled
+        .fixture
+        .client
+        .team_by_id(&settled.winner_team(&payments(), 1))
+        .members;
+    let first = members.get(0).unwrap();
+    let second = members.get(1).unwrap();
+    settled.fixture.client.settle_prize(&payments(), &1, &first);
+    settled.fixture.client.settle_prize(&payments(), &1, &second);
+
+    let evidence = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
+    let reason = BytesN::from_array(&settled.fixture.env, &[1u8; 32]);
+    settled
+        .fixture
+        .client
+        .submit_milestone_evidence(&first, &payments(), &1, &0, &evidence);
+    let organizer = settled.fixture.organizer.clone();
+    let judge = settled
+        .fixture
+        .client
+        .constitution()
+        .judges
+        .get(0)
+        .unwrap()
+        .judge;
+    settled
+        .fixture
+        .client
+        .approve_milestone(&organizer, &payments(), &1, &0, &reason);
+    settled
+        .fixture
+        .client
+        .approve_milestone(&judge, &payments(), &1, &0, &reason);
+
+    assert_eq!(
+        settled
+            .fixture
+            .client
+            .pay_milestone(&payments(), &1, &0, &first),
+        1_000
+    );
+
+    let deadline = settled
+        .fixture
+        .client
+        .constitution()
+        .follow_on
+        .get(0)
+        .unwrap()
+        .milestones
+        .get(0)
+        .unwrap()
+        .deadline;
+    settled.fixture.env.ledger().set_timestamp(deadline + 1);
+
+    let before = settled.token.balance(&organizer);
+    assert_eq!(
+        settled.fixture.client.expire_milestone(&payments(), &1, &0),
+        1_000
+    );
+    assert_eq!(settled.token.balance(&organizer), before + 1_000);
+}
+
+#[test]
+fn cancelling_after_a_follow_on_lock_returns_the_frozen_pool() {
+    let fixture = crate::test::Fixture::funded_and_open_with(|constitution| {
+        let deadline = constitution.schedule.judging_closes_at + 1_000;
+        constitution.follow_on = vec![
+            &constitution.prize_tiers.env(),
+            milestone_plan(constitution.prize_tiers.env(), deadline),
+        ];
+    });
+    let organizer = fixture.organizer.clone();
+    fixture
+        .client
+        .open_cancellation(&BytesN::from_array(&fixture.env, &[2u8; 32]));
+
+    let judges = fixture.client.constitution().judges;
+    fixture
+        .client
+        .approve_cancellation(&judges.get(0).unwrap().judge);
+    fixture
+        .client
+        .approve_cancellation(&judges.get(1).unwrap().judge);
+
+    assert_eq!(fixture.client.resolve_cancellation(), 10_500);
+    assert_eq!(fixture.client.phase(), crate::phase::Phase::Cancelled);
+    let _ = organizer;
+}

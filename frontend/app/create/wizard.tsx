@@ -108,6 +108,12 @@ export function Wizard({
   const [visibility, setVisibility] = useState<0 | 1 | 2>(0);
   const [dates, setDates] = useState(defaultDates);
   const [settlementDelay, setSettlementDelay] = useState(86_400);
+  const [holdBack, setHoldBack] = useState(false);
+  const [holdImmediate, setHoldImmediate] = useState("");
+  const [holdMilestone, setHoldMilestone] = useState("");
+  const [holdDeadline, setHoldDeadline] = useState("");
+  const [holdApprovals, setHoldApprovals] = useState("1");
+  const [holdDescription, setHoldDescription] = useState("");
   /* A week across two moves. Enough for the thing that actually happens — a
      build window slipping once because half the field asked — without turning
      a published schedule into a suggestion. */
@@ -673,6 +679,25 @@ export function Wizard({
         times: EXTENSION_ALLOWANCES[allowance]!.times,
         seconds: EXTENSION_ALLOWANCES[allowance]!.seconds,
       },
+      followOn: holdBack
+        ? [
+            {
+              track: priced[0]?.id ?? "",
+              rank: 1,
+              immediate: toSmallestUnit(inAsset(holdImmediate, priceOfOne)),
+              milestones: [
+                {
+                  amount: toSmallestUnit(inAsset(holdMilestone, priceOfOne)),
+                  descriptionHash: new Uint8Array(
+                    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(holdDescription)),
+                  ),
+                  deadline: BigInt(secondsAt(holdDeadline)),
+                  judgeApprovals: Number(holdApprovals),
+                },
+              ],
+            },
+          ]
+        : [],
       platformFee,
       /* Whether anybody else may put money into these prizes. Frozen with the
          rest, so this is the last moment it can be decided at all. */
@@ -1397,6 +1422,65 @@ export function Wizard({
               you time to catch a mistake while the money is still in the vault.
             </span>
           </label>
+
+          <label className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              checked={holdBack}
+              onChange={(event) => setHoldBack(event.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              Hold part of first place on the first track until a milestone.
+              The immediate amount and the milestone amount must add up to that prize.
+            </span>
+          </label>
+
+          {holdBack && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-[0.875rem]">
+                Paid immediately
+                <input
+                  value={holdImmediate}
+                  onChange={(event) => setHoldImmediate(event.target.value)}
+                  className="rounded-[0.75rem] border border-rule bg-paper px-4 py-3"
+                />
+              </label>
+              <label className="grid gap-1 text-[0.875rem]">
+                Paid after the milestone
+                <input
+                  value={holdMilestone}
+                  onChange={(event) => setHoldMilestone(event.target.value)}
+                  className="rounded-[0.75rem] border border-rule bg-paper px-4 py-3"
+                />
+              </label>
+              <label className="grid gap-1 text-[0.875rem]">
+                Milestone deadline
+                <input
+                  type="datetime-local"
+                  value={holdDeadline}
+                  onChange={(event) => setHoldDeadline(event.target.value)}
+                  className="rounded-[0.75rem] border border-rule bg-paper px-4 py-3"
+                />
+              </label>
+              <label className="grid gap-1 text-[0.875rem]">
+                Judge approvals required
+                <input
+                  value={holdApprovals}
+                  onChange={(event) => setHoldApprovals(event.target.value)}
+                  className="rounded-[0.75rem] border border-rule bg-paper px-4 py-3"
+                />
+              </label>
+              <label className="grid gap-1 text-[0.875rem] sm:col-span-2">
+                What the winner must ship
+                <input
+                  value={holdDescription}
+                  onChange={(event) => setHoldDescription(event.target.value)}
+                  className="rounded-[0.75rem] border border-rule bg-paper px-4 py-3"
+                />
+              </label>
+            </div>
+          )}
         </div>
 
         {outOfOrder !== null && (

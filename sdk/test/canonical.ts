@@ -31,7 +31,7 @@ const criteria = () => [
 
 export function canonicalConstitution(): Constitution {
   return {
-    version: 9,
+    version: 10,
     metadata_hash: Buffer.alloc(32, 7),
     prize_asset: PRIZE_ASSET,
     tracks: [
@@ -94,6 +94,7 @@ export function canonicalConstitution(): Constitution {
       max_extensions_per_deadline: 2,
       max_total_seconds_per_deadline: BigInt(2 * DAY),
     },
+    follow_on: [],
   };
 }
 

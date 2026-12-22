@@ -87,6 +87,12 @@ export function reviveConstitution(raw: unknown): Constitution {
       vote["method"] === undefined ? VoteMethod.Points : asEnum(vote["method"], VoteMethod);
   }
 
+  if (body["follow_on"] === undefined) {
+    // Documents locked before version ten have no follow-on table. An empty
+    // list is what those events paid: the whole position, immediately.
+    body["follow_on"] = [];
+  }
+
   if (body["missing_judge_fallback"] === undefined) {
     // Version six snapshots omit the fallback that later documents freeze.
     // Exclusion is what those events ranked under.

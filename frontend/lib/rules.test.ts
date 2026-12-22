@@ -16,6 +16,6 @@ describe("missing-judge fallback labels", () => {
   });
 
   it("tracks the constitution version the contract freezes", () => {
-    expect(CONSTITUTION_VERSION).toBe(9);
+    expect(CONSTITUTION_VERSION).toBe(10);
   });
 });

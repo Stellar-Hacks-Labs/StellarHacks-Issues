@@ -67,7 +67,7 @@ const judges = [Keypair.random(), Keypair.random(), Keypair.random()].map((judge
 }));
 
 const constitution: Constitution = {
-  version: 9,
+  version: 10,
   metadata_hash: Buffer.alloc(32, 7),
   // The native lumen wrapped as a contract token, so the vault holds something
   // real without an issuer to set up first.
@@ -135,6 +135,7 @@ const constitution: Constitution = {
   },
   schedule,
   extensions: { max_extensions_per_deadline: 2, max_total_seconds_per_deadline: BigInt(2 * DAY) },
+  follow_on: [],
 };
 
 const core = new HackathonCore({

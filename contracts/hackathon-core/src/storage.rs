@@ -147,6 +147,26 @@ pub enum DataKey {
     /// Every delegation still in force, so a reader can list them without
     /// knowing the electorate in advance.
     DelegationLog,
+    /// Evidence a winner submitted for one milestone.
+    MilestoneEvidence(Symbol, u32, u32),
+    /// Whether the organizer has approved one milestone.
+    MilestoneOrganizer(Symbol, u32, u32),
+    /// One judge's approval of one milestone.
+    MilestoneJudge(Symbol, u32, u32, Address),
+    /// How many judges have approved one milestone.
+    MilestoneApprovals(Symbol, u32, u32),
+    /// Whether one milestone has been paid or refunded.
+    MilestoneClosed(Symbol, u32, u32),
+    /// Whether an approver rejected one milestone.
+    MilestoneRejected(Symbol, u32, u32),
+    /// One member's share of one milestone, keyed by track, rank, index and member.
+    MilestoneShare(Symbol, u32, u32, Address),
+    /// How many members have been paid one milestone.
+    MilestoneShareCount(Symbol, u32, u32),
+    /// How much of one milestone has already left the vault.
+    MilestonePaid(Symbol, u32, u32),
+    /// Decisions recorded for the proof page, in order.
+    MilestoneLog,
 }
 
 /// Pushes the instance entry's lifetime out. Called on every write, so an
@@ -896,6 +916,156 @@ pub fn load_delegation_log(env: &Env) -> Vec<(Address, Address)> {
 
 pub fn save_delegation_log(env: &Env, log: &Vec<(Address, Address)>) {
     env.storage().instance().set(&DataKey::DelegationLog, log);
+    touch(env);
+}
+
+pub fn save_milestone_evidence(env: &Env, track: &Symbol, rank: u32, index: u32, hash: &BytesN<32>) {
+    let key = DataKey::MilestoneEvidence(track.clone(), rank, index);
+    env.storage().persistent().set(&key, hash);
+    touch_entry(env, &key);
+}
+
+pub fn milestone_evidence(env: &Env, track: &Symbol, rank: u32, index: u32) -> Option<BytesN<32>> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::MilestoneEvidence(track.clone(), rank, index))
+}
+
+pub fn mark_milestone_organizer(env: &Env, track: &Symbol, rank: u32, index: u32) {
+    let key = DataKey::MilestoneOrganizer(track.clone(), rank, index);
+    env.storage().persistent().set(&key, &true);
+    touch_entry(env, &key);
+}
+
+pub fn milestone_organizer_approved(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
+    env.storage()
+        .persistent()
+        .has(&DataKey::MilestoneOrganizer(track.clone(), rank, index))
+}
+
+pub fn has_milestone_judge(env: &Env, track: &Symbol, rank: u32, index: u32, judge: &Address) -> bool {
+    env.storage()
+        .persistent()
+        .has(&DataKey::MilestoneJudge(track.clone(), rank, index, judge.clone()))
+}
+
+pub fn save_milestone_judge(env: &Env, track: &Symbol, rank: u32, index: u32, judge: &Address) {
+    let key = DataKey::MilestoneJudge(track.clone(), rank, index, judge.clone());
+    env.storage().persistent().set(&key, &true);
+    touch_entry(env, &key);
+}
+
+pub fn milestone_approvals(env: &Env, track: &Symbol, rank: u32, index: u32) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::MilestoneApprovals(track.clone(), rank, index))
+        .unwrap_or(0)
+}
+
+pub fn add_milestone_approval(env: &Env, track: &Symbol, rank: u32, index: u32) -> u32 {
+    let next = milestone_approvals(env, track, rank, index) + 1;
+    let key = DataKey::MilestoneApprovals(track.clone(), rank, index);
+    env.storage().persistent().set(&key, &next);
+    touch_entry(env, &key);
+    next
+}
+
+pub fn mark_milestone_rejected(env: &Env, track: &Symbol, rank: u32, index: u32) {
+    let key = DataKey::MilestoneRejected(track.clone(), rank, index);
+    env.storage().persistent().set(&key, &true);
+    touch_entry(env, &key);
+}
+
+pub fn milestone_rejected(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
+    env.storage()
+        .persistent()
+        .has(&DataKey::MilestoneRejected(track.clone(), rank, index))
+}
+
+pub fn milestone_share_paid(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    member: &Address,
+) -> bool {
+    env.storage().persistent().has(&DataKey::MilestoneShare(
+        track.clone(),
+        rank,
+        index,
+        member.clone(),
+    ))
+}
+
+pub fn pay_milestone_share(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    member: &Address,
+    amount: i128,
+) -> u32 {
+    let key = DataKey::MilestoneShare(track.clone(), rank, index, member.clone());
+    env.storage().persistent().set(&key, &true);
+    touch_entry(env, &key);
+
+    let counter = DataKey::MilestoneShareCount(track.clone(), rank, index);
+    let settled = milestone_shares_paid(env, track, rank, index) + 1;
+    env.storage().persistent().set(&counter, &settled);
+    touch_entry(env, &counter);
+
+    let paid_key = DataKey::MilestonePaid(track.clone(), rank, index);
+    let paid = milestone_paid(env, track, rank, index) + amount;
+    env.storage().persistent().set(&paid_key, &paid);
+    touch_entry(env, &paid_key);
+
+    settled
+}
+
+pub fn milestone_shares_paid(env: &Env, track: &Symbol, rank: u32, index: u32) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::MilestoneShareCount(track.clone(), rank, index))
+        .unwrap_or(0)
+}
+
+pub fn milestone_paid(env: &Env, track: &Symbol, rank: u32, index: u32) -> i128 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::MilestonePaid(track.clone(), rank, index))
+        .unwrap_or(0)
+}
+
+pub fn milestone_closed(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
+    env.storage()
+        .persistent()
+        .has(&DataKey::MilestoneClosed(track.clone(), rank, index))
+}
+
+pub fn close_milestone(env: &Env, track: &Symbol, rank: u32, index: u32) {
+    let key = DataKey::MilestoneClosed(track.clone(), rank, index);
+    env.storage().persistent().set(&key, &true);
+    touch_entry(env, &key);
+}
+
+pub fn load_milestone_log(env: &Env) -> Vec<(Symbol, u32, u32, u32, BytesN<32>)> {
+    env.storage()
+        .instance()
+        .get(&DataKey::MilestoneLog)
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+pub fn push_milestone_log(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    kind: u32,
+    reason: &BytesN<32>,
+) {
+    let mut log = load_milestone_log(env);
+    log.push_back((track.clone(), rank, index, kind, reason.clone()));
+    env.storage().instance().set(&DataKey::MilestoneLog, &log);
     touch(env);
 }
 
