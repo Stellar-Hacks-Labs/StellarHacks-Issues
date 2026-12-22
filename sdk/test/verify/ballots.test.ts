@@ -9,6 +9,7 @@ import {
   quadraticCost,
   quadraticFits,
   tallyBallots,
+  tallyDelegatedBallots,
 } from "../../src/verify/ballots.js";
 import { loadReference } from "./fixtures.js";
 
@@ -70,6 +71,24 @@ describe("ballot tallies recount from disclosures", () => {
     expect(tally.topVotes).toBe(top);
     expect(bordaPoints(1, 3)).toBe(3);
     expect(bordaPoints(3, 3)).toBe(1);
+  });
+
+  it("adds delegated weight and drops a delegator who belongs to the project", () => {
+    const tally = tallyDelegatedBallots(
+      {
+        scorecards: [],
+        ballots: [{ voter: "delegate", choices: [{ team: 1, weight: 10 }] }],
+      },
+      [
+        { voter: "outsider", delegate: "delegate" },
+        { voter: "member", delegate: "delegate" },
+      ],
+      { member: [1], delegate: [], outsider: [] },
+    );
+
+    // Delegate 10 + outsider 10; the member's weight cannot land on their own project.
+    expect(tally.weights).toEqual({ 1: 20 });
+    expect(tally.topVotes).toBe(20);
   });
 
   it("costs quadratic votes as their square and refuses a ballot over budget", () => {

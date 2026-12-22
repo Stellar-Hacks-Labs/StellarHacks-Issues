@@ -9,6 +9,7 @@
 
 mod adversarial;
 mod community;
+mod delegated;
 mod discretion;
 mod fallback;
 mod funding;
