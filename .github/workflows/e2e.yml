@@ -14,7 +14,7 @@ jobs:
           node-version: 22
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm install --no-audit --no-fund --no-package-lock
+        run: npm install --no-audit --no-fund
       - name: Install Playwright
         working-directory: frontend
         run: npx playwright install --with-deps chromium
