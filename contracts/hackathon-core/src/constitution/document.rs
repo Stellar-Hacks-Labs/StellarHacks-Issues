@@ -17,13 +17,13 @@ use crate::submission::SubmissionRequirements;
 /// The format version of the constitution, so a reader can tell which shape it
 /// is looking at once this structure has changed a few times.
 //
-// Nine since the vote method became a frozen field. The bump is not
-// decoration: every digest in `fixtures/` moved with it, and a client reading
-// a version eight document believes every community vote is a points ballot.
-// A hackathon that freezes [`VoteMethod::Ranked`](crate::constitution::VoteMethod)
-// now counts Borda ranks, and a reader who assumed otherwise would mis-tally
-// the community share.
-pub const CONSTITUTION_VERSION: u32 = 9;
+// Ten since a submission may demand that the repository named in the entry
+// is proved to belong to a team member's linked GitHub account. Version nine
+// already froze the vote method; a client reading nine has no place for
+// [`SubmissionRequirements::require_verified_repository`] and would silently
+// drop a gate the organizer froze. The bump is not decoration: every digest
+// in `fixtures/` moved with it.
+pub const CONSTITUTION_VERSION: u32 = 10;
 
 /// A judge and the tracks they are responsible for.
 #[contracttype]

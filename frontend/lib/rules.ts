@@ -62,15 +62,16 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
 /**
  * The constitution shape this build understands.
  *
- * It is nine because the vote method is now a frozen field. A hackathon
- * created before that has no method, and a build that assumed ranked
- * preferences would mis-tally a points ballot. The number is here rather
- * than imported from the contract because nothing on this side can import
- * Rust; it has to match `CONSTITUTION_VERSION` in
+ * It is ten because a submission may demand that the named repository is
+ * proved to belong to a team member's linked GitHub account. A hackathon
+ * created before that has no such gate, and a build that assumed one would
+ * refuse entries the frozen rules never asked to verify. The number is here
+ * rather than imported from the contract because nothing on this side can
+ * import Rust; it has to match `CONSTITUTION_VERSION` in
  * `contracts/hackathon-core/src/constitution/document.rs`, and the fixtures
  * both languages read are what catch it when it does not.
  */
-export const CONSTITUTION_VERSION = 9;
+export const CONSTITUTION_VERSION = 10;
 
 export interface Rules {
   /**
@@ -353,6 +354,7 @@ function shape(raw: Record<string, unknown>): Rules {
       liveUrl: ruleOf(needs["live_url"]),
       pitchDeck: ruleOf(needs["pitch_deck"]),
       deployedContract: ruleOf(needs["deployed_contract"]),
+      requireVerifiedRepository: needs["require_verified_repository"] === true,
     },
     judgeBps: Number(vote["judge_bps"] ?? 0),
     communityBps: Number(vote["community_bps"] ?? 0),

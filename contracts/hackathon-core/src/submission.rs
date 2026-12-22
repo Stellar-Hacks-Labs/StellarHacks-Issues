@@ -59,6 +59,13 @@ pub struct SubmissionRequirements {
     // organizer running a contracts only track should be able to say so in the
     // frozen rules rather than in a paragraph on a page nobody can hash.
     pub deployed_contract: FieldRule,
+    /// Whether the repository must be owned or collaborator-controlled by a
+    /// team member whose GitHub account is linked on their profile.
+    //
+    // Off by default: the check still runs and shows a badge, but an unverified
+    // repository is accepted unless the organizer freezes this gate. The SDK
+    // enforces it before hashing; the contract never sees the metadata.
+    pub require_verified_repository: bool,
 }
 
 impl SubmissionRequirements {
@@ -71,6 +78,7 @@ impl SubmissionRequirements {
             live_url: FieldRule::Optional,
             pitch_deck: FieldRule::Optional,
             deployed_contract: FieldRule::Optional,
+            require_verified_repository: false,
         }
     }
 }
@@ -115,6 +123,15 @@ pub struct SubmissionMetadata {
     pub deployed_contract: String,
     /// The track this project competes in.
     pub track: Symbol,
+    /// Whether, at the moment this digest was computed, a team member's linked
+    /// GitHub account owned the repository or was a collaborator on it.
+    //
+    // Re-checked when submissions freeze so the badge a judge sees is the one
+    // that was true at the deadline, not the one that was true when somebody
+    // first pressed submit. Carried in the hashed metadata for the same reason
+    // every other field is: a stranger recomputing the digest has to land on
+    // the same answer the chain stored.
+    pub repository_verified: bool,
 }
 
 /// Whether a submission still counts.

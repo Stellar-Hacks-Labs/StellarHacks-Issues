@@ -1,7 +1,7 @@
 {
   "contractId": "CDANGHBE63NZCE635GWIDXXCDVM2QM64EMXSOAYSUI5SQM7CHCPTUHUM",
   "constitution": {
-    "version": 6,
+    "version": 8,
     "metadata_hash": "0707070707070707070707070707070707070707070707070707070707070707",
     "prize_asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     "tracks": [
@@ -76,7 +76,8 @@
       "demo_video": 2,
       "live_url": 1,
       "pitch_deck": 1,
-      "deployed_contract": 1
+      "deployed_contract": 1,
+      "require_verified_repository": false
     },
     "registration": 0,
     "teams": {
@@ -108,7 +109,10 @@
       "top_ups_allowed": true,
       "max_new_tracks": 2,
       "min_bounty": "100",
-      "borrows_from": "payments"
+      "borrows_from": "payments",
+      "surplus": {
+        "tag": "ProRata"
+      }
     },
     "tie_break": [
       {
@@ -148,7 +152,7 @@
       "max_total_seconds_per_deadline": "172800"
     }
   },
-  "constitutionHash": "0939b3815b3ef49098d3fadcb8399bdf704f742bb1844cc27ee70e8d05023c89",
+  "constitutionHash": "0e4bfa919e895a946257b371a11821ba5d24a615fab2955c360a762d8e0e2b4d",
   "scoreRoot": "45566c352fb107432934d74b6b1eae83e5476576364f635ddb59817ee79c19c8",
   "ballotRoot": "7523a9b28b1d7bdaee63b7d215e35cb7d12fc892584ee14c8544a5ad1d0e9d35",
   "disclosures": {

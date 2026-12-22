@@ -5,7 +5,8 @@
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
-    "stelhacks-verify": "./dist/verify/cli.js"
+    "stelhacks-verify": "./dist/verify/cli.js",
+    "stelhacks-bundle": "./dist/bundle/cli.js"
   },
   "exports": {
     ".": {
@@ -14,9 +15,6 @@
     }
   },
   "types": "./dist/index.d.ts",
-  "bin": {
-    "stelhacks-bundle": "./dist/bundle/cli.js"
-  },
   "files": [
     "dist"
   ],
@@ -33,7 +31,7 @@
     "bundle:check": "node dist/bundle/cli.js check"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^14.5.0",
+    "@stellar/stellar-sdk": "14.6.1",
     "hackathon-core": "*",
     "prize-vault": "*"
   },
@@ -41,5 +39,8 @@
     "@types/node": "^22.10.0",
     "typescript": "^5.6.2",
     "vitest": "^2.1.8"
+  },
+  "overrides": {
+    "@stellar/stellar-sdk": "14.6.1"
   }
 }

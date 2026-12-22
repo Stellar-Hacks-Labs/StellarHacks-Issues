@@ -268,6 +268,18 @@
                     },
                     {
                       "key": {
+                        "symbol": "missing_judge_fallback"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "symbol": "Exclude"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
                         "symbol": "platform_fee"
                       },
                       "val": {
@@ -571,6 +583,14 @@
                             "val": {
                               "u32": 2
                             }
+                          },
+                          {
+                            "key": {
+                              "symbol": "require_verified_repository"
+                            },
+                            "val": {
+                              "bool": false
+                            }
                           }
                         ]
                       }
@@ -775,7 +795,7 @@
                         "symbol": "version"
                       },
                       "val": {
-                        "u32": 7
+                        "u32": 10
                       }
                     },
                     {
@@ -814,6 +834,14 @@
                             },
                             "val": {
                               "u32": 3
+                            }
+                          },
+                          {
+                            "key": {
+                              "symbol": "method"
+                            },
+                            "val": {
+                              "u32": 0
                             }
                           },
                           {
@@ -1752,6 +1780,14 @@
                         "val": {
                           "u32": 1
                         }
+                      },
+                      {
+                        "key": {
+                          "symbol": "under_fallback"
+                        },
+                        "val": {
+                          "bool": false
+                        }
                       }
                     ]
                   },
@@ -1803,6 +1839,14 @@
                         },
                         "val": {
                           "u32": 2
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "under_fallback"
+                        },
+                        "val": {
+                          "bool": false
                         }
                       }
                     ]
@@ -2839,6 +2883,18 @@
                           },
                           {
                             "key": {
+                              "symbol": "missing_judge_fallback"
+                            },
+                            "val": {
+                              "vec": [
+                                {
+                                  "symbol": "Exclude"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "key": {
                               "symbol": "platform_fee"
                             },
                             "val": {
@@ -3142,6 +3198,14 @@
                                   "val": {
                                     "u32": 2
                                   }
+                                },
+                                {
+                                  "key": {
+                                    "symbol": "require_verified_repository"
+                                  },
+                                  "val": {
+                                    "bool": false
+                                  }
                                 }
                               ]
                             }
@@ -3346,7 +3410,7 @@
                               "symbol": "version"
                             },
                             "val": {
-                              "u32": 7
+                              "u32": 10
                             }
                           },
                           {
@@ -3389,6 +3453,14 @@
                                 },
                                 {
                                   "key": {
+                                    "symbol": "method"
+                                  },
+                                  "val": {
+                                    "u32": 0
+                                  }
+                                },
+                                {
+                                  "key": {
                                     "symbol": "power"
                                   },
                                   "val": {
@@ -3410,7 +3482,7 @@
                         ]
                       },
                       "val": {
-                        "bytes": "1047bf66fb2c9c388b7d73d4831ec986a2b4fd51d383a760f24f78a455bbadea"
+                        "bytes": "df7abaec6b68815619d21e8fd60f5d47f9c7f2a70a7d07b7463f6f1ccb4cd3d4"
                       }
                     },
                     {
