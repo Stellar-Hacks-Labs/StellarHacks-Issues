@@ -65,7 +65,7 @@ export function reviveConstitution(raw: unknown): Constitution {
   ]) {
     requirements[key] = asEnum(requirements[key], FieldRule);
   }
-  /* Added in version nine. An older fixture or snapshot that never carried the
+  /* Added in version ten. An older fixture or snapshot that never carried the
      gate is read as off, which is what those events actually ran with. */
   if (typeof requirements["require_verified_repository"] !== "boolean") {
     requirements["require_verified_repository"] = false;
