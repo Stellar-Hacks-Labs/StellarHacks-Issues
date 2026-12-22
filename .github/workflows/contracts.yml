@@ -57,9 +57,11 @@ jobs:
       # A contract holding prize money has to be rebuildable byte for byte from
       # a tagged commit, otherwise nobody can check that the deployed wasm is
       # the code in this repository. Building twice from clean is the cheapest
-      # way to catch the day that stops being true.
+      # way to catch the day that stops being true. Tagged releases go further:
+      # release-wasm.yml builds twice in independent containers and publishes
+      # the digests on the GitHub Release.
       - name: Build
-        run: cargo build --release --target wasm32v1-none
+        run: cargo build --release --target wasm32v1-none --locked
 
       - name: Record the artifact hashes
         run: sha256sum target/wasm32v1-none/release/*.wasm | tee first-build.txt
@@ -67,7 +69,7 @@ jobs:
       - name: Rebuild from clean
         run: |
           cargo clean
-          cargo build --release --target wasm32v1-none
+          cargo build --release --target wasm32v1-none --locked
 
       - name: Compare against the first build
         run: sha256sum --check first-build.txt

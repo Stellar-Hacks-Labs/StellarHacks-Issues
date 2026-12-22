@@ -13,3 +13,8 @@ Append-only log of issues worked in this fork.
 - Branch: `feat/project-showcase`
 - Adds a filterable showcase for closed public hackathons, click-to-load demo videos, Open Graph share cards and an embeddable no-script widget.
 - Only fields the gallery already shows are read; nothing is requested from a video host before play.
+
+## #64 — Release: Mainnet deployment pipeline with reproducible contract builds
+
+- Branch: `feat/mainnet-deploy-pipeline`
+- Pinned container build, dual-build CI that publishes Wasm hashes per release tag, mainnet prepare/verify scripts, proof page Wasm hash + release tag, runbook.
