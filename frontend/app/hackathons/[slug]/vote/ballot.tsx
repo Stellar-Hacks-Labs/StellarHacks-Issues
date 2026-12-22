@@ -13,8 +13,11 @@ import { titleOf } from "../../../../lib/words";
 import {
   leafOf,
   mayVote,
+  membershipOf,
+  moveRank,
   ordered,
   payloadFor,
+  rankedChoices,
   submitBallot,
   type Choice,
 } from "../../../../lib/vote";
@@ -45,12 +48,16 @@ export function Ballot({
   entries,
   power,
   maxChoices,
+  method,
+  communityBps,
   revealAt,
 }: {
   contractId: string;
   entries: Standing[];
   power: number;
   maxChoices: number;
+  method: number;
+  communityBps: number;
   revealAt: number | null;
 }) {
   const { wallet } = useWallet();
@@ -157,7 +164,7 @@ export function Ballot({
     }
   }
 
-  if (power === 0) {
+  if (communityBps === 0) {
     return (
       <Sheet>
         <p className="text-ink-soft">
@@ -165,6 +172,17 @@ export function Ballot({
           score, so there is no ballot to cast.
         </p>
       </Sheet>
+    );
+  }
+
+  if (method === 1) {
+    return (
+      <RankedBallot
+        contractId={contractId}
+        entries={entries}
+        maxRanks={maxChoices}
+        revealAt={revealAt}
+      />
     );
   }
 
@@ -325,6 +343,259 @@ export function Ballot({
         </p>
       </div>
     </div>
+  );
+}
+
+/**
+ * Ranked preferences: a shortlist ordered by the voter, sealed as ranks.
+ *
+ * Keyboard users add a project with a button, then move it with labelled up
+ * and down controls. Own projects stay off the list, matching the contract.
+ */
+export function RankedBoard({
+  entries,
+  order,
+  maxRanks,
+  ownTeams,
+  busy,
+  onChange,
+}: {
+  entries: Standing[];
+  order: number[];
+  maxRanks: number;
+  ownTeams: readonly number[];
+  busy: boolean;
+  onChange: (next: number[]) => void;
+}) {
+  const held = new Set(order);
+  const mine = new Set(ownTeams);
+
+  return (
+    <div className="mt-8">
+      <p className="text-ink-soft" aria-live="polite">
+        Ranked {order.length} of at most {maxRanks} projects. First place is worth {maxRanks} points
+        under the Borda count.
+      </p>
+
+      <ol className="mt-6 space-y-3">
+        {order.map((team, index) => {
+          const entry = entries.find((item) => item.team === team);
+          const title = entry?.card?.title ?? entry?.card?.teamName ?? `Team ${team}`;
+
+          return (
+            <li key={team} className="rounded-lg bg-paper-sunk px-5 py-4 ring-1 ring-ink/40">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="truncate text-[1.0625rem]">
+                  {index + 1}. {title}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    intent="quiet"
+                    disabled={busy || index === 0}
+                    onClick={() => onChange(moveRank(order, team, -1))}
+                    aria-label={`Move ${title} up`}
+                  >
+                    Up
+                  </Button>
+                  <Button
+                    type="button"
+                    intent="quiet"
+                    disabled={busy || index === order.length - 1}
+                    onClick={() => onChange(moveRank(order, team, 1))}
+                    aria-label={`Move ${title} down`}
+                  >
+                    Down
+                  </Button>
+                  <Button
+                    type="button"
+                    intent="quiet"
+                    disabled={busy}
+                    onClick={() => onChange(order.filter((id) => id !== team))}
+                    aria-label={`Remove ${title} from the ranking`}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+
+      <ul className="mt-6 space-y-3">
+        {entries
+          .filter((entry) => !held.has(entry.team) && !mine.has(entry.team))
+          .map((entry) => {
+            const title = entry.card?.title ?? entry.card?.teamName ?? `Team ${entry.team}`;
+
+            return (
+              <li key={entry.team} className="rounded-lg px-5 py-4 ring-1 ring-rule">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <p className="truncate text-[1.0625rem]">{title}</p>
+                  <Button
+                    type="button"
+                    disabled={busy || order.length >= maxRanks}
+                    onClick={() => onChange([...order, entry.team])}
+                    aria-label={`Rank ${title}`}
+                  >
+                    Rank
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+      </ul>
+    </div>
+  );
+}
+
+function RankedBallot({
+  contractId,
+  entries,
+  maxRanks,
+  revealAt,
+}: {
+  contractId: string;
+  entries: Standing[];
+  maxRanks: number;
+  revealAt: number | null;
+}) {
+  const { wallet } = useWallet();
+  const address = wallet?.address;
+
+  const [order, setOrder] = useState<number[]>([]);
+  const [ownTeams, setOwnTeams] = useState<number[]>([]);
+  const [admitted, setAdmitted] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [sealed, setSealed] = useState<{ leaf: string; receipt: string } | null>(null);
+
+  useEffect(() => {
+    if (address === undefined) {
+      setAdmitted(null);
+      setOwnTeams([]);
+      return;
+    }
+
+    let current = true;
+    void mayVote(contractId, address).then((may) => {
+      if (current) {
+        setAdmitted(may);
+      }
+    });
+    void membershipOf(contractId, address).then((teams) => {
+      if (current) {
+        setOwnTeams(teams);
+      }
+    });
+
+    return () => {
+      current = false;
+    };
+  }, [address, contractId]);
+
+  async function seal() {
+    if (address === undefined || order.length === 0 || revealAt === null) {
+      return;
+    }
+
+    setBusy(true);
+    setRefused(null);
+
+    try {
+      const choices: Choice[] = rankedChoices(order);
+      const leaf = await leafOf(address, choices);
+      const signature = await proveAddress(address, payloadFor(leaf));
+      const receipt = await submitBallot(
+        contractId,
+        address,
+        choices,
+        leaf,
+        hexFrom(signature),
+        revealAt,
+      );
+
+      setSealed({ leaf: toHex(leaf), receipt: receipt.signature });
+    } catch (error) {
+      const said = error instanceof Error ? error.message : "";
+
+      setRefused(
+        said.includes("Failed to fetch") || said.length === 0
+          ? "Could not reach the collection service. It may not be running."
+          : said,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!sealingConfigured()) {
+    return (
+      <Sheet>
+        <p className="text-ink-soft">
+          No collection service is configured for this deployment, so a ballot has nowhere to go.
+        </p>
+      </Sheet>
+    );
+  }
+
+  if (sealed !== null) {
+    return (
+      <Sheet>
+        <h2 className="text-[1.25rem]">Your ballot is sealed</h2>
+        <p className="mt-3 text-ink-soft">
+          It stays sealed until the reveal, when it is opened on chain with everybody else&apos;s.
+        </p>
+      </Sheet>
+    );
+  }
+
+  if (address === undefined) {
+    return (
+      <Sheet>
+        <p className="text-ink-soft">
+          Connect the wallet you were admitted with. A ballot is signed by a key rather than by an
+          account, so that is what decides whether it counts.
+        </p>
+      </Sheet>
+    );
+  }
+
+  if (admitted === false) {
+    return (
+      <Sheet>
+        <p className="text-ink-soft">
+          This wallet was not admitted to this hackathon, so it holds no ballot here.
+        </p>
+      </Sheet>
+    );
+  }
+
+  return (
+    <>
+      <RankedBoard
+        entries={entries}
+        order={order}
+        maxRanks={maxRanks}
+        ownTeams={ownTeams}
+        busy={busy}
+        onChange={setOrder}
+      />
+
+      {refused !== null ? <p className="mt-6 text-[0.9375rem] text-danger">{refused}</p> : null}
+
+      <div className="mt-8 flex flex-wrap items-center gap-4">
+        <Button type="button" onClick={() => void seal()} disabled={order.length === 0 || busy || revealAt === null}>
+          {busy ? "Sealing…" : "Seal and send"}
+        </Button>
+        <p className="text-[0.9375rem] text-ink-faint">
+          {order.length === 0
+            ? "Rank at least one project to send. Your own project cannot be ranked."
+            : "One signature. Nothing is paid and nothing goes on chain until the reveal."}
+        </p>
+      </div>
+    </>
   );
 }
 

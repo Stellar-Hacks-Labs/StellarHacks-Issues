@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "hackathon-core",
   "prize-vault",
+  "passkey-account",
 ]
 
 [workspace.package]

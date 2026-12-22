@@ -11,7 +11,7 @@ import { uploadDeck } from "../../../../lib/artwork";
 import { SpecHeading } from "../../../components/spec";
 import { useWallet } from "../../../components/wallet-context";
 import { arg, send, type Sent } from "../../../../lib/send";
-import { challengeFor } from "../../../../lib/organizer";
+import { challengeFor } from "../../../../lib/organizer-challenge";
 import { metadataHash, standingOf, type Standing } from "../../../../lib/participate";
 import { proveAddressHex } from "../../../../lib/wallet";
 import type { Track } from "../../../../lib/rules";

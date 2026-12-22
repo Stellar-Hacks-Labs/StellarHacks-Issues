@@ -31,6 +31,7 @@ the two suites red, and the file is what says which side moved.
 | `event-project-submitted.hex` | One real `ProjectSubmitted` event, whole, as the chain emitted it |
 | `ranking.txt` | A finished ranking, with everything it was derived from |
 | `ranking-fallback.txt` | The same shape under `RankAvailable(2)`, with one project marked under the fallback |
+| `ranked-borda.txt` | Ranked-preference ballots, the Borda totals, and the ranking both languages have to reach |
 | `surplus-routes.json` | The three surplus route shapes both languages label |
 | `content-metadata.json` | An event's words in two languages, one declared authoritative |
 | `content-metadata.sha256` | The digest of the authoritative language's text alone, which is what `metadata_hash` stores. Read by the SDK and the frontend; the contract treats it as 32 opaque bytes |

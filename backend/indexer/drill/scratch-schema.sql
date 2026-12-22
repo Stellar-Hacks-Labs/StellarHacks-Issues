@@ -8,7 +8,7 @@
 -- comparing the wrong thing.
 
 create domain public.contract_address as text check (value ~ '^C[A-Z2-7]{55}$');
-create domain public.stellar_address as text check (value ~ '^G[A-Z2-7]{55}$');
+create domain public.stellar_address as text check (value ~ '^[GC][A-Z2-7]{55}$');
 
 create table public.chain_events (
   contract_id public.contract_address not null,

@@ -31,7 +31,7 @@ const criteria = () => [
 
 export function canonicalConstitution(): Constitution {
   return {
-    version: 8,
+    version: 9,
     metadata_hash: Buffer.alloc(32, 7),
     prize_asset: PRIZE_ASSET,
     tracks: [
@@ -42,7 +42,7 @@ export function canonicalConstitution(): Constitution {
     judge_quorum: 3,
     missing_judge_fallback: { tag: "Exclude", values: undefined },
     judging_mode: { tag: "Easy", values: [SEALER] },
-    vote: { judge_bps: 8_000, community_bps: 2_000, power: 10, max_choices: 3 },
+    vote: { judge_bps: 8_000, community_bps: 2_000, power: 10, max_choices: 3, method: 0 },
     visibility: ProjectVisibility.Public,
     submission_requirements: {
       repository: FieldRule.Required,

@@ -227,8 +227,18 @@ describe("entries that left the running", () => {
   it("leaves an entry alone when its case fell short", () => {
     const { events, reads } = log();
     const dismissed = [...events, at("DisqualificationResolved", { team: 1, upheld: false, approvals: 1 })];
+    const rows = project(dismissed, reads);
 
-    expect(project(dismissed, reads).submissions[0]!.status).toBe(SubmissionStatus.Valid);
+    expect(rows.submissions[0]!.status).toBe(SubmissionStatus.Valid);
+    expect(rows.judge_actions).toContainEqual({
+      contract_id: CONTRACT,
+      ledger: expect.any(Number),
+      event_index: 0,
+      name: "DisqualificationResolved",
+      judge: null,
+      team_id: 1,
+      upheld: false,
+    });
   });
 
   it("marks one the judges did sign", () => {
@@ -236,6 +246,33 @@ describe("entries that left the running", () => {
     const upheld = [...events, at("DisqualificationResolved", { team: 1, upheld: true, approvals: 2 })];
 
     expect(project(upheld, reads).submissions[0]!.status).toBe(SubmissionStatus.Disqualified);
+  });
+
+  it("projects public judge acts for the track record", () => {
+    const { events, reads } = log();
+    const withActs = [
+      ...events,
+      at("JudgeRecused", { judge: JUDGE, team: 2 }),
+      at("DisqualificationApproved", { judge: JUDGE, team: 3, approvals: 1 }),
+    ];
+    const rows = project(withActs, reads);
+
+    expect(rows.judge_actions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "JudgeRecused",
+          judge: JUDGE,
+          team_id: 2,
+          upheld: null,
+        }),
+        expect.objectContaining({
+          name: "DisqualificationApproved",
+          judge: JUDGE,
+          team_id: 3,
+          upheld: null,
+        }),
+      ]),
+    );
   });
 });
 

@@ -82,6 +82,35 @@ export function ordered(choices: readonly Choice[]): Choice[] {
     .sort((left, right) => left.team - right.team);
 }
 
+/**
+ * A ranked ballot in the one spelling the contract hashes.
+ *
+ * Preference lives in the rank, not in the sequence. The page collects an
+ * ordered shortlist and then rewrites it as team-ascending ranks so the leaf
+ * matches what the reveal will recompute.
+ */
+export function rankedChoices(order: readonly number[]): Choice[] {
+  return ordered(order.map((team, index) => ({ team, weight: index + 1 })));
+}
+
+/** Moves one team up or down a ranked shortlist, keeping the rest in place. */
+export function moveRank(order: readonly number[], team: number, by: number): number[] {
+  const at = order.indexOf(team);
+  if (at < 0) {
+    return [...order];
+  }
+
+  const next = at + by;
+  if (next < 0 || next >= order.length) {
+    return [...order];
+  }
+
+  const copy = [...order];
+  const [held] = copy.splice(at, 1);
+  copy.splice(next, 0, held!);
+  return copy;
+}
+
 /** Hand a signed ballot to the collection service and keep what it promises. */
 export async function submitBallot(
   contract: string,
@@ -163,4 +192,33 @@ function explain(said: string, status: number): string {
 /** The leaf as hexadecimal text, which is what a wallet is handed to sign. */
 export function payloadFor(leaf: Uint8Array): string {
   return toHex(leaf);
+}
+
+/** Teams this wallet belongs to, so a ranked ballot can refuse a self-vote. */
+export async function membershipOf(contractId: string, address: string): Promise<number[]> {
+  const rpcUrl = process.env["NEXT_PUBLIC_STELLAR_RPC_URL"];
+  const passphrase = process.env["NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE"];
+
+  if (rpcUrl === undefined || passphrase === undefined) {
+    return [];
+  }
+
+  const [{ Account, Address, Contract, TransactionBuilder, BASE_FEE, scValToNative }, rpc] =
+    await Promise.all([import("@stellar/stellar-sdk/base"), import("@stellar/stellar-sdk/rpc")]);
+
+  const tx = new TransactionBuilder(new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0"), {
+    fee: BASE_FEE,
+    networkPassphrase: passphrase,
+  })
+    .addOperation(new Contract(contractId).call("membership", new Address(address).toScVal()))
+    .setTimeout(30)
+    .build();
+
+  const simulated = await new rpc.Server(rpcUrl).simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(simulated) || simulated.result === undefined) {
+    return [];
+  }
+
+  const held = scValToNative(simulated.result.retval);
+  return Array.isArray(held) ? held.map(Number) : [];
 }

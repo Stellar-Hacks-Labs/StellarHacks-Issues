@@ -3,6 +3,7 @@ import {
   ProjectVisibility,
   RefundRoute,
   RegistrationPolicy,
+  VoteMethod,
   type Constitution,
 } from "hackathon-core";
 
@@ -76,6 +77,25 @@ export function reviveConstitution(raw: unknown): Constitution {
   extensions["max_total_seconds_per_deadline"] = asBigInt(
     extensions["max_total_seconds_per_deadline"],
   );
+
+  const vote = body["vote"] as Record<string, unknown> | undefined;
+  if (vote !== undefined) {
+    // Documents locked before version nine have no method field. Points is
+    // what those ballots were cast under, and encoding a missing field would
+    // fail rather than hash as the method those events actually ran.
+    vote["method"] =
+      vote["method"] === undefined ? VoteMethod.Points : asEnum(vote["method"], VoteMethod);
+  }
+
+  if (body["missing_judge_fallback"] === undefined) {
+    // Version six snapshots omit the fallback that later documents freeze.
+    // Exclusion is what those events ranked under.
+    body["missing_judge_fallback"] = { tag: "Exclude", values: undefined };
+  }
+
+  if (sponsorship["surplus"] === undefined) {
+    sponsorship["surplus"] = { tag: "ProRata", values: undefined };
+  }
 
   const discretion = body["discretion"] as Record<string, unknown>;
   discretion["appeal_window"] = asBigInt(discretion["appeal_window"]);

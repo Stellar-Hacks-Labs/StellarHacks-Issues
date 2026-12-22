@@ -23,7 +23,7 @@ rather than removed.
 | Layers | Soroban contracts, data and services, web application, shared TypeScript SDK |
 | Constitution version | 6 |
 | Automated tests | 467 contract, 211 TypeScript, 50 database role |
-| Deployment | Contracts on Stellar testnet; web application and sealer API on Vercel; no mainnet deployment |
+| Deployment | Contracts on Stellar testnet; web application and sealer API on Vercel; mainnet pipeline ready, no live mainnet contracts yet |
 | Requirements document | `StelHacks-PRD.md`, in Turkish |
 
 ### Public resources
@@ -784,9 +784,12 @@ demonstrated in operation. It is open, denominated in testnet lumens, funded
 across three positions with the sponsorship window open, and one contribution has
 been executed against it.
 
-No mainnet deployment exists. Mainnet is the final milestone and follows a
-security review, an internal dry run and a pilot event conducted by an external
-organizer.
+No mainnet contracts are live yet. The reproducible build container, the release
+workflow that publishes Wasm hashes per tag, the operator-signed deploy scripts
+and the post-deploy verification step are documented in
+`docs/mainnet-runbook.md`. Mainnet itself remains the final milestone and still
+follows a security review, an internal dry run and a pilot event conducted by an
+external organizer.
 
 One recorded constraint affects future contract work. An upload was refused by
 the network without identification of the limit exceeded. The wasm had reached
@@ -862,6 +865,9 @@ Deferred work is recorded rather than omitted.
 | `StelHacks-PRD.md` | Product requirements document, in Turkish |
 | `docs/decisions.md` | Decision log recording each departure from the requirements document with its rationale. Where the two conflict, this document governs |
 | `docs/deployments.md` | Addresses, wasm hashes, the reference instance, and defects identified on the live network |
+| `docs/mainnet-runbook.md` | Mainnet deploy: container rebuild, unsigned txs, operator signing, verification, proof page |
+| `docs/mainnet-deployment.json` | Mainnet addresses, Wasm hashes and transaction ids once an operator has signed |
+| `docs/releases/current.json` | Release tag and Wasm hashes shown on the proof page |
 | `docs/verifier.md` | Independent verifier CLI: usage, what it reads, exit codes |
 | `docs/metadata-pinning.md` | Pluggable IPFS pinning for submission metadata and verifier fetch |
 | `docs/verifier-checks.md` | What each named verifier check proves when it passes or fails |

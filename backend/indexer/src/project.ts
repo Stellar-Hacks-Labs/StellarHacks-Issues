@@ -2,6 +2,7 @@ import {
   PaymentKind,
   Phase,
   SubmissionStatus,
+  type JudgeActionRow,
   type PaymentRow,
   type Projection,
   type ResultRow,
@@ -35,6 +36,7 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
   const commitments = new Map<string, CommitmentRow>();
   const results = new Map<string, ResultRow>();
   const payments = new Map<string, PaymentRow>();
+  const judgeActions = new Map<string, JudgeActionRow>();
 
   const readIndex = index(reads);
 
@@ -165,12 +167,49 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
         ruleOut(submissions, contract, Number(field["team"]), SubmissionStatus.Invalidated, bytes(field["reason"]));
         break;
 
-      case "DisqualificationResolved":
+      case "DisqualificationResolved": {
+        const team = Number(field["team"]);
+
         // A case that fell short of the threshold leaves the entry exactly as
         // it was, which is why only an upheld one reaches the row.
         if (field["upheld"] === true) {
-          ruleOut(submissions, contract, Number(field["team"]), SubmissionStatus.Disqualified, null);
+          ruleOut(submissions, contract, team, SubmissionStatus.Disqualified, null);
         }
+
+        judgeActions.set(key(contract, String(at), String(event.event_index)), {
+          contract_id: contract,
+          ledger: at,
+          event_index: event.event_index,
+          name: "DisqualificationResolved",
+          judge: null,
+          team_id: team,
+          upheld: field["upheld"] === true,
+        });
+        break;
+      }
+
+      case "DisqualificationApproved":
+        judgeActions.set(key(contract, String(at), String(event.event_index)), {
+          contract_id: contract,
+          ledger: at,
+          event_index: event.event_index,
+          name: "DisqualificationApproved",
+          judge: text(field["judge"]),
+          team_id: Number(field["team"]),
+          upheld: null,
+        });
+        break;
+
+      case "JudgeRecused":
+        judgeActions.set(key(contract, String(at), String(event.event_index)), {
+          contract_id: contract,
+          ledger: at,
+          event_index: event.event_index,
+          name: "JudgeRecused",
+          judge: text(field["judge"]),
+          team_id: Number(field["team"]),
+          upheld: null,
+        });
         break;
 
       // The result ------------------------------------------------------------
@@ -305,6 +344,11 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
       row.track,
       pad(row.rank),
       row.recipient,
+    ]),
+    judge_actions: sorted([...judgeActions.values()], (row) => [
+      row.contract_id,
+      pad(row.ledger),
+      pad(row.event_index),
     ]),
   };
 }

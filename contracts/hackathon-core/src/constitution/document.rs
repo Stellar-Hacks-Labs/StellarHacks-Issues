@@ -17,14 +17,13 @@ use crate::submission::SubmissionRequirements;
 /// The format version of the constitution, so a reader can tell which shape it
 /// is looking at once this structure has changed a few times.
 //
-// Eight since the missing-judge fallback became a frozen field. The bump is
-// not decoration: every digest in `fixtures/` moved with it, and a client
-// reading a version seven document believes shortfall is always exclusion.
-// That was true then; a hackathon that freezes a
-// [`MissingJudgeFallback`](crate::constitution::MissingJudgeFallback) now
-// ranks under the named policy, and a reader who assumed otherwise would
-// mis-report who belongs on the board.
-pub const CONSTITUTION_VERSION: u32 = 8;
+// Nine since the vote method became a frozen field. The bump is not
+// decoration: every digest in `fixtures/` moved with it, and a client reading
+// a version eight document believes every community vote is a points ballot.
+// A hackathon that freezes [`VoteMethod::Ranked`](crate::constitution::VoteMethod)
+// now counts Borda ranks, and a reader who assumed otherwise would mis-tally
+// the community share.
+pub const CONSTITUTION_VERSION: u32 = 9;
 
 /// A judge and the tracks they are responsible for.
 #[contracttype]

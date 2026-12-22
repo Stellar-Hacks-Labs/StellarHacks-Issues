@@ -80,4 +80,14 @@ const disclosed = await (
 ).signAndSend();
 
 console.log("disclose tx", disclosed.sendTransactionResponse?.hash);
-console.log("events", JSON.stringify(disclosed.getTransactionResponse?.resultMetaXdr, null, 2));
+console.log(
+  "events",
+  JSON.stringify(
+    disclosed.getTransactionResponse !== undefined &&
+      "resultMetaXdr" in disclosed.getTransactionResponse
+      ? disclosed.getTransactionResponse.resultMetaXdr
+      : null,
+    null,
+    2,
+  ),
+);

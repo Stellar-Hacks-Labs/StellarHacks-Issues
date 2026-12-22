@@ -663,7 +663,58 @@ property of one implementation rather than of two that can drift.
 
 ---
 
-## 30. Metadata hosting is IPFS-compatible pinning
+## 30. Ranked preferences are a frozen vote method, counted by Borda score
+
+**The gap was** PRD §7.2: ranked-preference, quadratic and delegated modules.
+The community vote that shipped is a points ballot, which decision 25 kept.
+
+**Decided.** The constitution now freezes `VoteMethod`. `Points` is the method
+every earlier hackathon ran. `Ranked` takes a ballot whose `weight` is a rank,
+rejects duplicates, skipped ranks, more ranks than `max_choices`, and a
+self-vote. The tally is Borda: first place is worth `max_choices` points, last
+place on a full ballot is worth one. Those points feed the existing community
+score and the existing tie-break chain. Instant-runoff was not chosen because
+elimination order needs extra tie-breaks the ranking path does not have, and
+Borda is a pure function both the contract and the SDK can recompute from the
+same fixture.
+
+**Why self-vote is refused here and allowed on points.** Decision 25 left
+self-votes visible. Ranked first place is the whole Borda ceiling, so a team
+ranking itself first would buy more influence than a points spread of the same
+size. The ranked module closes that door; points hackathons stay as they were.
+
+**What it cost.** `CONSTITUTION_VERSION` moved to nine, and every digest in
+`fixtures/constitution.*` moved with it. Canonical points ballots hash as
+before.
+
+---
+
+## 31. Participants without a wallet get a passkey smart account built here
+
+**The PRD said** identity is Google and signing is Stellar, and somebody with
+no wallet gets a passkey smart wallet created for them. Decision 23 refused
+that and asked every participant to bring a wallet.
+
+**Decided.** A signed-in participant with no wallet can create a passkey,
+deploy `passkey-account` on testnet through a sponsored transaction, and link
+the `C…` address with the existing challenge. Register, team, submit, vote and
+claim then sign with that passkey. The comparison is in
+`docs/passkey-wallets.md`.
+
+**Why.** Decision 23 was right that `passkey-kit` is the wrong dependency for
+this product: SDK 16 against our 17, no third party audit, an external
+relayer. It was wrong that the alternative was "go and open a wallet". A
+narrow account contract, a sponsor key the server holds, and the linking
+challenge that already exists are enough for the participant path. Organizers
+and judges are unchanged.
+
+**What this costs.** A sponsor secret, a wasm this repository now builds, and
+`C…` addresses in tables that used to accept only `G…`. Linking still refuses
+an address the caller cannot sign for.
+
+---
+
+## 32. Metadata hosting is IPFS-compatible pinning
 
 **Decided.** On submission freeze the canonical metadata JSON and available
 assets are pinned through a pluggable backend (Supabase `pins` bucket by

@@ -56,6 +56,7 @@ export {
 } from "./roots.js";
 export { loadHackathon, type LoadedHackathon, type LoadOptions } from "./rpc.js";
 export {
+  bordaPoints,
   checkBallotTallies,
   tallyBallots,
   type BallotTally,

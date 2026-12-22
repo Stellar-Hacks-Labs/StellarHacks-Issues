@@ -13,6 +13,7 @@ import {
   type Candidate,
   type ProjectData,
 } from "../src/results.js";
+import { tallyBallots } from "../src/verify/ballots.js";
 import { canonicalConstitution } from "./canonical.js";
 
 /**
@@ -168,6 +169,106 @@ describe("what the ranking leaves out", () => {
     );
 
     expect(placements.map((placement) => placement.team)).toEqual([1]);
+  });
+});
+
+describe("ranked preferences rank the same Borda totals the contract counts", () => {
+  it("places the fixture teams in the ranking both languages publish", () => {
+    const path = join(import.meta.dirname, "..", "..", "fixtures", "ranked-borda.txt");
+    const lines = readFileSync(path, "utf8").trim().split("\n");
+    const maxRanks = Number(lines[0]!.split("=")[1]);
+    const ballots = lines
+      .filter((line) => line.startsWith("ballot "))
+      .map((line) => {
+        const fields = line.split(" ").slice(1);
+        const choices = [];
+        for (let i = 0; i < fields.length; i += 2) {
+          choices.push({
+            team: Number(fields[i]!.split("=")[1]),
+            weight: Number(fields[i + 1]!.split("=")[1]),
+          });
+        }
+        return { voter: "G", choices };
+      });
+    const expected = lines
+      .filter((line) => line.startsWith("ranking "))
+      .map((line) => Number(line.split(" ")[2]!.split("=")[1]));
+
+    const constitution = {
+      ...canonicalConstitution(),
+      vote: {
+        judge_bps: 0,
+        community_bps: 10_000,
+        power: 0,
+        max_choices: maxRanks,
+        method: 1,
+      },
+      tie_break: [
+        { tag: "CommunityScore", values: undefined },
+        { tag: "SubmissionOrder", values: undefined },
+      ],
+    } as ReturnType<typeof canonicalConstitution>;
+
+    const tally = tallyBallots({ scorecards: [], ballots }, constitution);
+    const projects = [1, 2, 3].map((team) => ({
+      team,
+      track: "payments",
+      submittedAt: 1n,
+      valid: true,
+      scores: { count: 0, total: 0n },
+      votes: tally.weights[team] ?? 0,
+      criterionTallies: {},
+    }));
+
+    expect(rankTrack(constitution, "payments", projects, tally.topVotes).map((row) => row.team)).toEqual(
+      expected,
+    );
+  });
+
+  /**
+   * Equal Borda totals are not a ranked-choice invention: the frozen chain
+   * still decides, and the last step is always submission order.
+   */
+  it("falls through to submission order when Borda totals tie", () => {
+    const constitution = {
+      ...canonicalConstitution(),
+      vote: {
+        judge_bps: 0,
+        community_bps: 10_000,
+        power: 0,
+        max_choices: 3,
+        method: 1,
+      },
+      tie_break: [
+        { tag: "CommunityScore", values: undefined },
+        { tag: "SubmissionOrder", values: undefined },
+      ],
+    } as ReturnType<typeof canonicalConstitution>;
+
+    const projects = [
+      {
+        team: 1,
+        track: "payments",
+        submittedAt: 1n,
+        valid: true,
+        scores: { count: 0, total: 0n },
+        votes: 5,
+        criterionTallies: {},
+      },
+      {
+        team: 2,
+        track: "payments",
+        submittedAt: 1n,
+        valid: true,
+        scores: { count: 0, total: 0n },
+        votes: 5,
+        criterionTallies: {},
+      },
+    ];
+
+    const placements = rankTrack(constitution, "payments", projects, 5);
+    expect(placements.map((row) => row.team)).toEqual([1, 2]);
+    expect(placements[1]!.decided_by).toBe(DecidedBy.SubmissionOrder);
   });
 });
 

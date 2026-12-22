@@ -10,7 +10,7 @@ import { useWallet } from "../../components/wallet-context";
 import { UNFUNDED, arg, fund, onTestnet, send, type Sent } from "../../../lib/send";
 import { browserClient } from "../../../lib/supabase/client";
 import { standingOf, type Standing } from "../../../lib/participate";
-import { challengeFor } from "../../../lib/organizer";
+import { challengeFor } from "../../../lib/organizer-challenge";
 import { isLinked, linkWallet } from "../../../lib/link";
 import { proveAddressHex } from "../../../lib/wallet";
 import { howLong } from "../../../lib/schedule";
@@ -386,9 +386,12 @@ export function Register({
           ) : (
             <Missing
               what="a wallet"
-              why="Entering is signed by a wallet, and the prize is paid to the address that signs it."
+              why="Entering is signed by a wallet, and the prize is paid to the address that signs it. If you do not have one, create a passkey wallet on your account page."
             >
-              <Button onClick={() => void connect()}>Connect a wallet</Button>
+              <div className="flex flex-wrap gap-3">
+                <Button onClick={() => void connect()}>Connect a wallet</Button>
+                <ButtonLink href="/account">Create a passkey wallet</ButtonLink>
+              </div>
             </Missing>
           )}
         </div>
