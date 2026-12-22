@@ -38,3 +38,8 @@ Append-only log of issues worked in this fork.
 - Branch: `feat/passkey-wallets`
 - Adds a self-built WebAuthn account, a sponsored create flow after Google sign-in, and passkey signing for register, team, submit, vote and claim.
 - Linking still requires a challenge the caller can sign; a smart wallet the user does not control cannot be attached.
+
+## #64 — Release: Mainnet deployment pipeline with reproducible contract builds
+
+- Branch: `feat/mainnet-deploy-pipeline`
+- Pinned container build, dual-build CI that publishes Wasm hashes per release tag, mainnet prepare/verify scripts, proof page Wasm hash + release tag, runbook.
