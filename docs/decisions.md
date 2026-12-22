@@ -689,6 +689,31 @@ before.
 
 ---
 
+## 31. Participants without a wallet get a passkey smart account built here
+
+**The PRD said** identity is Google and signing is Stellar, and somebody with
+no wallet gets a passkey smart wallet created for them. Decision 23 refused
+that and asked every participant to bring a wallet.
+
+**Decided.** A signed-in participant with no wallet can create a passkey,
+deploy `passkey-account` on testnet through a sponsored transaction, and link
+the `C…` address with the existing challenge. Register, team, submit, vote and
+claim then sign with that passkey. The comparison is in
+`docs/passkey-wallets.md`.
+
+**Why.** Decision 23 was right that `passkey-kit` is the wrong dependency for
+this product: SDK 16 against our 17, no third party audit, an external
+relayer. It was wrong that the alternative was "go and open a wallet". A
+narrow account contract, a sponsor key the server holds, and the linking
+challenge that already exists are enough for the participant path. Organizers
+and judges are unchanged.
+
+**What this costs.** A sponsor secret, a wasm this repository now builds, and
+`C…` addresses in tables that used to accept only `G…`. Linking still refuses
+an address the caller cannot sign for.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one

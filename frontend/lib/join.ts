@@ -82,7 +82,7 @@ export async function signJoin(
       Standing the captain in as the source gives the joiner an address
       credential, which is the thing that can be signed now and carried.
     */
-    const source = await server.getAccount(captain);
+    const source = await fundedSource(server, captain);
 
     const built = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: passphrase })
       .addOperation(
@@ -118,14 +118,27 @@ export async function signJoin(
     /* `forAddress` so the callback is only asked for this address's signature.
        The wallet takes the preimage and hands back the signature over it, which
        is exactly the shape SEP-43 defines and this callback expects. */
-    const authorized = await authorizeEntry(
-      mine,
-      async (preimage) =>
-        Buffer.from(await wallet.signAuthEntry(preimage.toXDR("base64")), "base64"),
-      expiresAtLedger,
-      passphrase,
-      member,
-    );
+    const { isContractAddress } = await import("./address");
+    const authorized = isContractAddress(member)
+      ? await authorizeEntry(
+          mine,
+          async (_preimage, payload) => {
+            const { signatureScValFor } = await import("./passkey/sign");
+
+            return { signatureScVal: await signatureScValFor(payload), address: member };
+          },
+          expiresAtLedger,
+          passphrase,
+          member,
+        )
+      : await authorizeEntry(
+          mine,
+          async (preimage) =>
+            Buffer.from(await wallet.signAuthEntry(preimage.toXDR("base64")), "base64"),
+          expiresAtLedger,
+          passphrase,
+          member,
+        );
 
     return { entry: authorized.toXDR("base64"), expiresAtLedger };
   } catch (thrown) {
@@ -162,6 +175,7 @@ export async function submitJoin(
       nativeToScVal,
       xdr,
       checkAuthEntryReadiness,
+      authorizeEntry,
     },
     rpc,
     wallet,
@@ -192,11 +206,15 @@ export async function submitJoin(
       return { ok: false, why: "this request was never fully signed" };
     }
 
-    const source = await server.getAccount(captain);
+    const source = await fundedSource(server, captain);
+    const { isContractAddress } = await import("./address");
+    const captainIsPasskey = isContractAddress(captain);
 
     /* A first pass, only to be told what the contract wants authorized. The
        joiner's entry from here is thrown away — theirs is the one they signed —
-       but the captain's comes back as source-account credentials and is kept. */
+       but the captain's comes back as source-account credentials and is kept.
+       A passkey captain is never the source, so their half is an address
+       credential rather than a source-account one. */
     const asking = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: passphrase })
       .addOperation(
         new Contract(contractId).call(
@@ -214,7 +232,9 @@ export async function submitJoin(
       return { ok: false, why: reason(asked.error) };
     }
 
-    const own = (asked.result?.auth ?? []).find((entry) => inspect(entry).address === null);
+    const own = captainIsPasskey
+      ? (asked.result?.auth ?? []).find((entry) => inspect(entry).address === captain)
+      : (asked.result?.auth ?? []).find((entry) => inspect(entry).address === null);
 
     if (own === undefined) {
       return { ok: false, why: "the captain's own authorization was not in the simulation" };
@@ -234,7 +254,7 @@ export async function submitJoin(
       explicitly is enforced against exactly that list, so leaving the captain
       out is the contract being told nobody authorized their half.
     */
-    const built = new TransactionBuilder(await server.getAccount(captain), {
+    const built = new TransactionBuilder(await fundedSource(server, captain), {
       fee: BASE_FEE,
       networkPassphrase: passphrase,
     })
@@ -256,6 +276,80 @@ export async function submitJoin(
     }
 
     const prepared = rpc.assembleTransaction(built, simulated).build();
+
+    if (captainIsPasskey) {
+      const { signatureScValFor } = await import("./passkey/sign");
+      const operation = prepared.operations[0];
+
+      if (operation === undefined || operation.type !== "invokeHostFunction") {
+        return { ok: false, why: "the join was not a contract invocation" };
+      }
+
+      const latestJoin = await server.getLatestLedger();
+      const signedAuth = await Promise.all(
+        (operation.auth ?? []).map(async (entry) => {
+          const info = (await import("@stellar/stellar-sdk/base")).inspectAuthEntry(entry);
+
+          if (info.address !== captain) {
+            return entry;
+          }
+
+          return authorizeEntry(
+            entry,
+            async (_preimage, payload) => ({
+              signatureScVal: await signatureScValFor(payload),
+              address: captain,
+            }),
+            latestJoin.sequence + 100,
+            passphrase,
+            captain,
+          );
+        }),
+      );
+
+      const setup = await fetch("/api/passkey");
+      const ready = (await setup.json()) as { sponsor?: string };
+      const withAuth = new TransactionBuilder(await server.getAccount(ready.sponsor!), {
+        fee: prepared.fee,
+        networkPassphrase: passphrase,
+      })
+        .addOperation(
+          Operation.invokeContractFunction({
+            contract: contractId,
+            function: "add_member",
+            args: [nativeToScVal(teamId, { type: "u32" }), new Address(member).toScVal()],
+            auth: signedAuth,
+          }),
+        )
+        .setTimeout(180)
+        .build();
+
+      const enforced = await server.simulateTransaction(withAuth);
+
+      if (rpc.Api.isSimulationError(enforced)) {
+        return { ok: false, why: reason(enforced.error) };
+      }
+
+      const readyTx = rpc.assembleTransaction(withAuth, enforced).build();
+
+      const submitted = await fetch("/api/passkey", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "submit", xdr: readyTx.toXDR() }),
+      });
+      const said = (await submitted.json()) as { hash?: string; error?: string };
+
+      if (!submitted.ok || said.hash === undefined) {
+        return { ok: false, why: said.error ?? "the sponsor refused the join" };
+      }
+
+      const done = await server.pollTransaction(said.hash, {
+        attempts: 30,
+        sleepStrategy: () => 1000,
+      });
+
+      return done.status === "SUCCESS" ? { ok: true } : { ok: false, why: String(done.status) };
+    }
 
     const signed = await wallet.signTransaction(prepared.toXDR());
     const sent = await server.sendTransaction(
@@ -309,6 +403,32 @@ function inspect(entry: unknown): { address: string | null } {
  * are ordinary and neither is anybody's mistake, so neither is reported as an
  * error code.
  */
+/**
+ * A funded classic account to hang the transaction on.
+ *
+ * A passkey captain has no sequence number, so the sponsor stands in. The
+ * captain still has to authorize `add_member`; only the fee moves.
+ */
+async function fundedSource(
+  server: { getAccount: (address: string) => Promise<import("@stellar/stellar-sdk/base").Account> },
+  address: string,
+) {
+  const { isContractAddress } = await import("./address");
+
+  if (!isContractAddress(address)) {
+    return server.getAccount(address);
+  }
+
+  const setup = await fetch("/api/passkey");
+  const ready = (await setup.json()) as { sponsor?: string };
+
+  if (ready.sponsor === undefined) {
+    throw new Error("passkey wallets are not configured");
+  }
+
+  return server.getAccount(ready.sponsor);
+}
+
 function reason(said: string): string {
   if (said.includes("#41") || said.includes("TeamFull")) {
     return "this team filled up before the request was accepted";

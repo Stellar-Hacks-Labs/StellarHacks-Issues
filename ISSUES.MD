@@ -32,3 +32,9 @@ Append-only log of issues worked in this fork.
 - Branch: `feat/devpost-import`
 - Imports a public Devpost gallery or export onto read-only archive pages labelled as imported and not on chain.
 - Re-running the job updates rows keyed by source id; builders claim an entry after a verified GitHub login matches a published handle.
+
+## #53 — Identity: Create passkey smart wallets for participants without an existing Stellar wallet
+
+- Branch: `feat/passkey-wallets`
+- Adds a self-built WebAuthn account, a sponsored create flow after Google sign-in, and passkey signing for register, team, submit, vote and claim.
+- Linking still requires a challenge the caller can sign; a smart wallet the user does not control cannot be attached.

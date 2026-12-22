@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { AvatarPicker } from "./avatar-picker";
 import { Prizes } from "./prizes";
+import { PasskeyWallet } from "./passkey-wallet";
 import { WalletLink } from "./wallet-link";
 import { Measure } from "../components/primitives";
 import { countriesByName } from "../../lib/countries";
@@ -116,7 +117,10 @@ export default async function Account() {
           {/* Above the sign out, because it is the last thing somebody sets up
               rather than the last thing they do. */}
           <Block title="Wallet">
-            <WalletLink />
+            <div className="grid gap-6">
+              <PasskeyWallet signedIn />
+              <WalletLink />
+            </div>
           </Block>
 
           {/* Under the wallet, because it is the wallet's contents. A person

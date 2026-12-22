@@ -54,6 +54,19 @@ export async function send(
   }
 
   try {
+    const { isContractAddress } = await import("./address");
+
+    if (isContractAddress(from)) {
+      const { sponsoredInvoke } = await import("./passkey/sign");
+
+      return sponsoredInvoke(
+        contractId,
+        method,
+        args.map((one) => one.value),
+        from,
+      );
+    }
+
     const [{ Contract, TransactionBuilder, BASE_FEE }, rpc, { signTransaction }] =
       await Promise.all([
         import("@stellar/stellar-sdk/base"),

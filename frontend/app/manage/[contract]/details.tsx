@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../components/primitives";
 import { ImagePicker } from "../../create/image-picker";
 import { TagField } from "../../components/tag-field";
-import { challengeFor } from "../../../lib/organizer";
+import { challengeFor } from "../../../lib/organizer-challenge";
 import { proveAddressHex } from "../../../lib/wallet";
 import { rulesFor } from "../../../lib/rules";
 import { titleOf } from "../../../lib/words";
