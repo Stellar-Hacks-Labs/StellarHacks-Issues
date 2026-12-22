@@ -948,7 +948,13 @@ pub fn save_delegation_log(env: &Env, log: &Vec<(Address, Address)>) {
     touch(env);
 }
 
-pub fn save_milestone_evidence(env: &Env, track: &Symbol, rank: u32, index: u32, hash: &BytesN<32>) {
+pub fn save_milestone_evidence(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    hash: &BytesN<32>,
+) {
     let mut state = load_milestone(env, track, rank, index);
     state.evidence = Some(hash.clone());
     save_milestone(env, track, rank, index, &state);
@@ -968,10 +974,19 @@ pub fn milestone_organizer_approved(env: &Env, track: &Symbol, rank: u32, index:
     load_milestone(env, track, rank, index).organizer
 }
 
-pub fn has_milestone_judge(env: &Env, track: &Symbol, rank: u32, index: u32, judge: &Address) -> bool {
-    env.storage()
-        .persistent()
-        .has(&DataKey::MilestoneJudge(track.clone(), rank, index, judge.clone()))
+pub fn has_milestone_judge(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    judge: &Address,
+) -> bool {
+    env.storage().persistent().has(&DataKey::MilestoneJudge(
+        track.clone(),
+        rank,
+        index,
+        judge.clone(),
+    ))
 }
 
 pub fn save_milestone_judge(env: &Env, track: &Symbol, rank: u32, index: u32, judge: &Address) {

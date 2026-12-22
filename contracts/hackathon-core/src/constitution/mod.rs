@@ -5,9 +5,9 @@
 //! to prove the running competition is still the one it read.
 
 mod discretion;
-mod follow_on;
 mod document;
 mod fee;
+mod follow_on;
 mod judging;
 mod ranking;
 mod registration;
@@ -19,9 +19,9 @@ mod visibility;
 mod voting;
 
 pub use discretion::{DiscretionPolicy, RefundRoute, SettlementMode, MAX_SETTLEMENT_SAFETY_WINDOW};
-pub use follow_on::{FollowOnPlan, MilestoneSpec};
 pub use document::{Constitution, JudgeAssignment, CONSTITUTION_VERSION};
 pub use fee::{PlatformFee, FEE_TOTAL_BPS, MAX_PLATFORM_FEE_BPS};
+pub use follow_on::{FollowOnPlan, MilestoneSpec};
 pub use judging::{JudgingMode, MissingJudgeFallback};
 pub use ranking::{admits_to_ranking, ranked_under_fallback, validate_tie_break, TieBreakRule};
 pub use registration::RegistrationPolicy;

@@ -1,8 +1,8 @@
 use soroban_sdk::{contracttype, Address, BytesN, Symbol, Vec};
 
 use crate::constitution::discretion::{DiscretionPolicy, RefundRoute};
-use crate::constitution::follow_on::{validate_follow_on, FollowOnPlan};
 use crate::constitution::fee::PlatformFee;
+use crate::constitution::follow_on::{validate_follow_on, FollowOnPlan};
 use crate::constitution::judging::{JudgingMode, MissingJudgeFallback};
 use crate::constitution::ranking::{validate_tie_break, TieBreakRule};
 use crate::constitution::registration::RegistrationPolicy;

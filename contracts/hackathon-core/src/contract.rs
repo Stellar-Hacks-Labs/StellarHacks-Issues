@@ -3419,7 +3419,9 @@ impl HackathonCore {
         }
 
         let team = Self::winning_team(&env, &track, rank)?;
-        let share = team.share_of(spec.amount, &member).ok_or(Error::NotTeamMember)?;
+        let share = team
+            .share_of(spec.amount, &member)
+            .ok_or(Error::NotTeamMember)?;
         if storage::milestone_share_paid(&env, &track, rank, index, &member) {
             return Err(Error::PrizeAlreadyPaid);
         }
@@ -3443,7 +3445,14 @@ impl HackathonCore {
             storage::close_milestone(&env, &track, rank, index);
         }
 
-        storage::push_milestone_log(&env, &track, rank, index, 4, &BytesN::from_array(&env, &[0u8; 32]));
+        storage::push_milestone_log(
+            &env,
+            &track,
+            rank,
+            index,
+            4,
+            &BytesN::from_array(&env, &[0u8; 32]),
+        );
         events::milestone_recorded(
             &env,
             &track,
@@ -3456,12 +3465,7 @@ impl HackathonCore {
     }
 
     /// Routes an expired unpaid milestone along the unclaimed refund route.
-    pub fn expire_milestone(
-        env: Env,
-        track: Symbol,
-        rank: u32,
-        index: u32,
-    ) -> Result<i128, Error> {
+    pub fn expire_milestone(env: Env, track: Symbol, rank: u32, index: u32) -> Result<i128, Error> {
         if storage::load_state(&env)?.phase != Phase::Settlement {
             return Err(Error::WrongPhase);
         }
@@ -3474,7 +3478,10 @@ impl HackathonCore {
         }
 
         let paid = storage::milestone_paid(&env, &track, rank, index);
-        let remainder = spec.amount.checked_sub(paid).ok_or(Error::ConstitutionInvalid)?;
+        let remainder = spec
+            .amount
+            .checked_sub(paid)
+            .ok_or(Error::ConstitutionInvalid)?;
         let back_to = Self::refund_target(&env, &track)?;
         if remainder > 0 {
             let vault = storage::load_vault(&env)?;

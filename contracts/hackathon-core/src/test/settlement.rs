@@ -1683,7 +1683,10 @@ fn milestone_plan(env: &soroban_sdk::Env, deadline: u64) -> crate::constitution:
 fn settled_with_milestone() -> Settled {
     Settled::open_edited(1, |constitution| {
         let deadline = constitution.schedule.judging_closes_at + 90 * 24 * 60 * 60;
-        constitution.follow_on = vec![&constitution.prize_tiers.env(), milestone_plan(constitution.prize_tiers.env(), deadline)];
+        constitution.follow_on = vec![
+            &constitution.prize_tiers.env(),
+            milestone_plan(constitution.prize_tiers.env(), deadline),
+        ];
     })
 }
 
@@ -1694,7 +1697,10 @@ fn a_follow_on_prize_pays_the_immediate_slice_first() {
     let captain = settled.winner(&payments(), 1);
 
     assert_eq!(
-        settled.fixture.client.settle_prize(&payments(), &1, &captain),
+        settled
+            .fixture
+            .client
+            .settle_prize(&payments(), &1, &captain),
         3_000
     );
     assert_eq!(settled.token.balance(&captain), 3_000);
@@ -1708,7 +1714,10 @@ fn a_follow_on_prize_pays_the_immediate_slice_first() {
 fn a_partial_milestone_approval_cannot_pay() {
     let settled = settled_with_milestone();
     let captain = settled.winner(&payments(), 1);
-    settled.fixture.client.settle_prize(&payments(), &1, &captain);
+    settled
+        .fixture
+        .client
+        .settle_prize(&payments(), &1, &captain);
 
     let evidence = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
     let reason = BytesN::from_array(&settled.fixture.env, &[1u8; 32]);
@@ -1737,7 +1746,10 @@ fn a_partial_milestone_approval_cannot_pay() {
 fn an_approved_milestone_pays_no_more_than_was_frozen() {
     let settled = settled_with_milestone();
     let captain = settled.winner(&payments(), 1);
-    settled.fixture.client.settle_prize(&payments(), &1, &captain);
+    settled
+        .fixture
+        .client
+        .settle_prize(&payments(), &1, &captain);
 
     let evidence = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
     let reason = BytesN::from_array(&settled.fixture.env, &[1u8; 32]);
@@ -1787,7 +1799,10 @@ fn an_approved_milestone_pays_no_more_than_was_frozen() {
 fn an_expired_milestone_follows_the_refund_route() {
     let settled = settled_with_milestone();
     let captain = settled.winner(&payments(), 1);
-    settled.fixture.client.settle_prize(&payments(), &1, &captain);
+    settled
+        .fixture
+        .client
+        .settle_prize(&payments(), &1, &captain);
 
     let deadline = settled
         .fixture
@@ -1815,7 +1830,10 @@ fn an_expired_milestone_follows_the_refund_route() {
 fn a_rejected_milestone_cannot_be_paid() {
     let settled = settled_with_milestone();
     let captain = settled.winner(&payments(), 1);
-    settled.fixture.client.settle_prize(&payments(), &1, &captain);
+    settled
+        .fixture
+        .client
+        .settle_prize(&payments(), &1, &captain);
 
     let evidence = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
     let reason = BytesN::from_array(&settled.fixture.env, &[1u8; 32]);
@@ -1857,7 +1875,10 @@ fn expiry_refunds_only_the_unpaid_remainder() {
     let first = members.get(0).unwrap();
     let second = members.get(1).unwrap();
     settled.fixture.client.settle_prize(&payments(), &1, &first);
-    settled.fixture.client.settle_prize(&payments(), &1, &second);
+    settled
+        .fixture
+        .client
+        .settle_prize(&payments(), &1, &second);
 
     let evidence = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
     let reason = BytesN::from_array(&settled.fixture.env, &[1u8; 32]);
