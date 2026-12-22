@@ -769,6 +769,23 @@ ballots, and public membership.
 
 ---
 
+## 36. A white-labelled page may change its look, and may not hide the proof
+
+**The gap was** PRD §7.2: white-label organizer installations.
+
+**Decided.** An organizer may save a logo, colours, and fonts from the faces
+the layout already loads. The save path reuses `lib/contrast.ts` and refuses
+text below 4.5:1 or an accent below 3:1. A custom domain maps to one hackathon
+or one organizer space only after a TXT record carries the claim token. Proof
+and constitution links stay on the canonical StelHacks path, and the hackathon
+layout always renders them. A theme has no field that can hide that link.
+
+**Why the check is on the server as well as in the form.** A form can be
+skipped. The handler calls the same planner and writes nothing when contrast
+fails.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one
