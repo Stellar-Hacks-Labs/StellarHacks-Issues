@@ -48,6 +48,10 @@ export default async function Manage({
           <Link className="underline" href={`/manage/${contract}/analytics`}>
             View analytics
           </Link>
+          {" · "}
+          <Link className="underline" href={`/manage/${contract}/theme`}>
+            Theme and domain
+          </Link>
         </p>
         <DeadLetterNotice contractId={contract} />
         <Console

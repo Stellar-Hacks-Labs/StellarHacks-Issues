@@ -1,4 +1,6 @@
 import { Measure } from "../../components/primitives";
+import { canonicalProof } from "../../../lib/domain";
+import { canonicalOrigin } from "../../../lib/white-label";
 import { OnChain } from "./on-chain";
 import { windowsOf } from "../../../lib/rules";
 import { WEIGHT_TOTAL_BPS } from "../../../lib/constitution";
@@ -151,7 +153,7 @@ export async function Details({
               own claim with them. Behind a button they are the reader asking
               rather than the page telling. */}
           <OnChain
-            proofHref={`/hackathons/${hackathon.slug}/proof`}
+            proofHref={canonicalProof(hackathon.slug, canonicalOrigin())}
             held={[
               {
                 label: "Rules digest",
