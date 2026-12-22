@@ -55,6 +55,10 @@ pub fn validate_ballot(choices: &Vec<VoteChoice>, policy: &VotePolicy) -> Result
         return validate_ranked(choices, policy.max_choices);
     }
 
+    if policy.quadratic_credits() {
+        return validate_quadratic(choices, policy.power);
+    }
+
     let mut spent = 0u32;
     let mut highest = 0u32;
 
@@ -83,6 +87,47 @@ pub fn validate_ballot(choices: &Vec<VoteChoice>, policy: &VotePolicy) -> Result
     in the rules says what a half used ballot is worth against a full one, so
     the contract refuses to be the place that decides it. */
     if spent != policy.power {
+        return Err(Error::BallotMalformed);
+    }
+
+    Ok(())
+}
+
+/// Credits spent by casting `votes` for one project.
+///
+/// Cost is `votes²`. The tally later adds `votes`, not this cost, so two
+/// voters putting one vote each outweigh one voter putting two. A vote count
+/// whose square does not fit in a `u32` is refused by the caller rather than
+/// wrapped.
+pub fn quadratic_cost(votes: u32) -> Option<u32> {
+    votes.checked_mul(votes)
+}
+
+/// Quadratic ballots keep the points method's ascending team order.
+///
+/// `weight` is the number of votes, not the credits those votes cost. The
+/// budget is checked against the sum of squares, and leftover credits are
+/// allowed. Spending more than the frozen budget is the failure this function
+/// exists to refuse.
+fn validate_quadratic(choices: &Vec<VoteChoice>, budget: u32) -> Result<(), Error> {
+    let mut highest = 0u32;
+    let mut spent = 0u32;
+
+    for choice in choices.iter() {
+        if choice.team <= highest {
+            return Err(Error::BallotMalformed);
+        }
+
+        if choice.weight == 0 {
+            return Err(Error::BallotMalformed);
+        }
+
+        let cost = quadratic_cost(choice.weight).ok_or(Error::BallotMalformed)?;
+        spent = spent.checked_add(cost).ok_or(Error::BallotMalformed)?;
+        highest = choice.team;
+    }
+
+    if spent > budget {
         return Err(Error::BallotMalformed);
     }
 
@@ -153,6 +198,16 @@ mod test {
             power: 0,
             max_choices: 3,
             method: crate::constitution::VoteMethod::Ranked,
+        }
+    }
+
+    fn quadratic_policy() -> VotePolicy {
+        VotePolicy {
+            judge_bps: 0,
+            community_bps: 10_000,
+            power: 10,
+            max_choices: 3,
+            method: crate::constitution::VoteMethod::Quadratic,
         }
     }
 
@@ -335,5 +390,60 @@ mod test {
         assert_eq!(borda_points(3, 3), 1);
         assert_eq!(borda_points(0, 3), 0);
         assert_eq!(borda_points(4, 3), 0);
+    }
+
+    #[test]
+    fn a_quadratic_ballot_within_the_credit_budget_is_accepted() {
+        let env = Env::default();
+        // 2² + 1² = 5, which is inside a budget of 10 and leaves credits unused.
+        let spread = vec![&env, choice(1, 2), choice(2, 1)];
+
+        assert_eq!(validate_ballot(&spread, &quadratic_policy()), Ok(()));
+    }
+
+    #[test]
+    fn a_quadratic_ballot_may_spend_the_budget_exactly() {
+        let env = Env::default();
+        // 3² + 1² = 10.
+        let exact = vec![&env, choice(1, 3), choice(4, 1)];
+
+        assert_eq!(validate_ballot(&exact, &quadratic_policy()), Ok(()));
+    }
+
+    /// The acceptance criterion: a ballot whose squared costs exceed the
+    /// frozen budget is refused, including when the vote counts themselves
+    /// would have fitted a points ballot of the same size.
+    #[test]
+    fn a_quadratic_ballot_exceeding_the_budget_is_refused() {
+        let env = Env::default();
+        // 3² + 2² = 13 > 10.
+        let over = vec![&env, choice(1, 3), choice(2, 2)];
+
+        assert_eq!(
+            validate_ballot(&over, &quadratic_policy()),
+            Err(Error::BallotMalformed)
+        );
+    }
+
+    #[test]
+    fn a_quadratic_ballot_of_four_votes_on_one_project_exceeds_a_budget_of_ten() {
+        let env = Env::default();
+        // 4² = 16 > 10, while 3² = 9 fits and leaves one credit.
+        let fits = vec![&env, choice(1, 3)];
+        let over = vec![&env, choice(1, 4)];
+
+        assert_eq!(validate_ballot(&fits, &quadratic_policy()), Ok(()));
+        assert_eq!(
+            validate_ballot(&over, &quadratic_policy()),
+            Err(Error::BallotMalformed)
+        );
+    }
+
+    #[test]
+    fn quadratic_cost_is_the_square_of_the_votes_and_overflow_is_refused() {
+        assert_eq!(quadratic_cost(0), Some(0));
+        assert_eq!(quadratic_cost(1), Some(1));
+        assert_eq!(quadratic_cost(3), Some(9));
+        assert_eq!(quadratic_cost(u32::MAX), None);
     }
 }

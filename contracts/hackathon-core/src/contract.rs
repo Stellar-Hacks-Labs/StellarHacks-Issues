@@ -2036,7 +2036,7 @@ impl HackathonCore {
         project as first would otherwise buy the whole Borda first-place
         score. Every team the voter belongs to is checked, including when
         the rules allow more than one. */
-        if constitution.vote.ranked_preferences() {
+        if constitution.vote.ranked_preferences() || constitution.vote.quadratic_credits() {
             let membership = storage::load_membership(&env, &voter);
             for choice in choices.iter() {
                 if membership.iter().any(|team| team == choice.team) {
@@ -2057,6 +2057,9 @@ impl HackathonCore {
                 let weight = if constitution.vote.ranked_preferences() {
                     crate::ballot::borda_points(choice.weight, constitution.vote.max_choices)
                 } else {
+                    /* Quadratic ballots tally the votes, not the credits those
+                    votes cost. The square was already checked against the
+                    budget; adding it again would count cost as influence. */
                     choice.weight
                 };
                 storage::add_vote_weight(&env, choice.team, weight);

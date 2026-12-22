@@ -33,6 +33,39 @@ export function bordaPoints(rank: number, maxRanks: number): number {
   return maxRanks - rank + 1;
 }
 
+/**
+ * Credits spent by casting `votes` for one project.
+ *
+ * Cost is `votes²`. The contract uses the same arithmetic, so a client can
+ * refuse a ballot that would exceed the frozen budget before it is sealed.
+ */
+export function quadraticCost(votes: number): number {
+  return votes * votes;
+}
+
+/**
+ * Whether a quadratic ballot stays inside `budget`.
+ *
+ * Leftover credits are allowed. A negative or non-integer vote count is not
+ * a ballot this method can cost.
+ */
+export function quadraticFits(
+  choices: readonly { weight: number }[],
+  budget: number,
+): boolean {
+  let spent = 0;
+  for (const choice of choices) {
+    if (!Number.isInteger(choice.weight) || choice.weight <= 0) {
+      return false;
+    }
+    spent += quadraticCost(choice.weight);
+    if (spent > budget) {
+      return false;
+    }
+  }
+  return choices.length > 0;
+}
+
 function rankedMethod(constitution?: Constitution): boolean {
   if (constitution === undefined) {
     return false;
