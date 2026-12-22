@@ -147,26 +147,55 @@ pub enum DataKey {
     /// Every delegation still in force, so a reader can list them without
     /// knowing the electorate in advance.
     DelegationLog,
-    /// Evidence a winner submitted for one milestone.
-    MilestoneEvidence(Symbol, u32, u32),
-    /// Whether the organizer has approved one milestone.
-    MilestoneOrganizer(Symbol, u32, u32),
+    /// The running state of one milestone.
+    Milestone(Symbol, u32, u32),
     /// One judge's approval of one milestone.
     MilestoneJudge(Symbol, u32, u32, Address),
-    /// How many judges have approved one milestone.
-    MilestoneApprovals(Symbol, u32, u32),
-    /// Whether one milestone has been paid or refunded.
-    MilestoneClosed(Symbol, u32, u32),
-    /// Whether an approver rejected one milestone.
-    MilestoneRejected(Symbol, u32, u32),
     /// One member's share of one milestone, keyed by track, rank, index and member.
     MilestoneShare(Symbol, u32, u32, Address),
-    /// How many members have been paid one milestone.
-    MilestoneShareCount(Symbol, u32, u32),
-    /// How much of one milestone has already left the vault.
-    MilestonePaid(Symbol, u32, u32),
     /// Decisions recorded for the proof page, in order.
     MilestoneLog,
+}
+
+/// Everything about one milestone that is not a per-judge or per-member flag.
+//
+// Kept in one entry because the contract spec caps a union at fifty cases, and
+// a key per flag would push `DataKey` past that cap.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MilestoneState {
+    pub evidence: Option<BytesN<32>>,
+    pub organizer: bool,
+    pub approvals: u32,
+    pub closed: bool,
+    pub rejected: bool,
+    pub share_count: u32,
+    pub paid: i128,
+}
+
+fn empty_milestone() -> MilestoneState {
+    MilestoneState {
+        evidence: None,
+        organizer: false,
+        approvals: 0,
+        closed: false,
+        rejected: false,
+        share_count: 0,
+        paid: 0,
+    }
+}
+
+fn load_milestone(env: &Env, track: &Symbol, rank: u32, index: u32) -> MilestoneState {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Milestone(track.clone(), rank, index))
+        .unwrap_or_else(empty_milestone)
+}
+
+fn save_milestone(env: &Env, track: &Symbol, rank: u32, index: u32, state: &MilestoneState) {
+    let key = DataKey::Milestone(track.clone(), rank, index);
+    env.storage().persistent().set(&key, state);
+    touch_entry(env, &key);
 }
 
 /// Pushes the instance entry's lifetime out. Called on every write, so an
@@ -920,27 +949,23 @@ pub fn save_delegation_log(env: &Env, log: &Vec<(Address, Address)>) {
 }
 
 pub fn save_milestone_evidence(env: &Env, track: &Symbol, rank: u32, index: u32, hash: &BytesN<32>) {
-    let key = DataKey::MilestoneEvidence(track.clone(), rank, index);
-    env.storage().persistent().set(&key, hash);
-    touch_entry(env, &key);
+    let mut state = load_milestone(env, track, rank, index);
+    state.evidence = Some(hash.clone());
+    save_milestone(env, track, rank, index, &state);
 }
 
 pub fn milestone_evidence(env: &Env, track: &Symbol, rank: u32, index: u32) -> Option<BytesN<32>> {
-    env.storage()
-        .persistent()
-        .get(&DataKey::MilestoneEvidence(track.clone(), rank, index))
+    load_milestone(env, track, rank, index).evidence
 }
 
 pub fn mark_milestone_organizer(env: &Env, track: &Symbol, rank: u32, index: u32) {
-    let key = DataKey::MilestoneOrganizer(track.clone(), rank, index);
-    env.storage().persistent().set(&key, &true);
-    touch_entry(env, &key);
+    let mut state = load_milestone(env, track, rank, index);
+    state.organizer = true;
+    save_milestone(env, track, rank, index, &state);
 }
 
 pub fn milestone_organizer_approved(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
-    env.storage()
-        .persistent()
-        .has(&DataKey::MilestoneOrganizer(track.clone(), rank, index))
+    load_milestone(env, track, rank, index).organizer
 }
 
 pub fn has_milestone_judge(env: &Env, track: &Symbol, rank: u32, index: u32, judge: &Address) -> bool {
@@ -956,30 +981,24 @@ pub fn save_milestone_judge(env: &Env, track: &Symbol, rank: u32, index: u32, ju
 }
 
 pub fn milestone_approvals(env: &Env, track: &Symbol, rank: u32, index: u32) -> u32 {
-    env.storage()
-        .persistent()
-        .get(&DataKey::MilestoneApprovals(track.clone(), rank, index))
-        .unwrap_or(0)
+    load_milestone(env, track, rank, index).approvals
 }
 
 pub fn add_milestone_approval(env: &Env, track: &Symbol, rank: u32, index: u32) -> u32 {
-    let next = milestone_approvals(env, track, rank, index) + 1;
-    let key = DataKey::MilestoneApprovals(track.clone(), rank, index);
-    env.storage().persistent().set(&key, &next);
-    touch_entry(env, &key);
-    next
+    let mut state = load_milestone(env, track, rank, index);
+    state.approvals += 1;
+    save_milestone(env, track, rank, index, &state);
+    state.approvals
 }
 
 pub fn mark_milestone_rejected(env: &Env, track: &Symbol, rank: u32, index: u32) {
-    let key = DataKey::MilestoneRejected(track.clone(), rank, index);
-    env.storage().persistent().set(&key, &true);
-    touch_entry(env, &key);
+    let mut state = load_milestone(env, track, rank, index);
+    state.rejected = true;
+    save_milestone(env, track, rank, index, &state);
 }
 
 pub fn milestone_rejected(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
-    env.storage()
-        .persistent()
-        .has(&DataKey::MilestoneRejected(track.clone(), rank, index))
+    load_milestone(env, track, rank, index).rejected
 }
 
 pub fn milestone_share_paid(
@@ -1009,43 +1028,26 @@ pub fn pay_milestone_share(
     env.storage().persistent().set(&key, &true);
     touch_entry(env, &key);
 
-    let counter = DataKey::MilestoneShareCount(track.clone(), rank, index);
-    let settled = milestone_shares_paid(env, track, rank, index) + 1;
-    env.storage().persistent().set(&counter, &settled);
-    touch_entry(env, &counter);
+    let mut state = load_milestone(env, track, rank, index);
+    state.share_count += 1;
+    state.paid += amount;
+    save_milestone(env, track, rank, index, &state);
 
-    let paid_key = DataKey::MilestonePaid(track.clone(), rank, index);
-    let paid = milestone_paid(env, track, rank, index) + amount;
-    env.storage().persistent().set(&paid_key, &paid);
-    touch_entry(env, &paid_key);
-
-    settled
-}
-
-pub fn milestone_shares_paid(env: &Env, track: &Symbol, rank: u32, index: u32) -> u32 {
-    env.storage()
-        .persistent()
-        .get(&DataKey::MilestoneShareCount(track.clone(), rank, index))
-        .unwrap_or(0)
+    state.share_count
 }
 
 pub fn milestone_paid(env: &Env, track: &Symbol, rank: u32, index: u32) -> i128 {
-    env.storage()
-        .persistent()
-        .get(&DataKey::MilestonePaid(track.clone(), rank, index))
-        .unwrap_or(0)
+    load_milestone(env, track, rank, index).paid
 }
 
 pub fn milestone_closed(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
-    env.storage()
-        .persistent()
-        .has(&DataKey::MilestoneClosed(track.clone(), rank, index))
+    load_milestone(env, track, rank, index).closed
 }
 
 pub fn close_milestone(env: &Env, track: &Symbol, rank: u32, index: u32) {
-    let key = DataKey::MilestoneClosed(track.clone(), rank, index);
-    env.storage().persistent().set(&key, &true);
-    touch_entry(env, &key);
+    let mut state = load_milestone(env, track, rank, index);
+    state.closed = true;
+    save_milestone(env, track, rank, index, &state);
 }
 
 pub fn load_milestone_log(env: &Env) -> Vec<(Symbol, u32, u32, u32, BytesN<32>)> {
