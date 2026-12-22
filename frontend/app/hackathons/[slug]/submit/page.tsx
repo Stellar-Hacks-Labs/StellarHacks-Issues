@@ -32,6 +32,7 @@ const UNREADABLE: SubmissionFields = {
   liveUrl: "optional",
   pitchDeck: "optional",
   deployedContract: "optional",
+  requireVerifiedRepository: false,
 };
 
 export default async function Submit({ params }: { params: Promise<{ slug: string }> }) {

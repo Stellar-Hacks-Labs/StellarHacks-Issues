@@ -17,14 +17,13 @@ use crate::submission::SubmissionRequirements;
 /// The format version of the constitution, so a reader can tell which shape it
 /// is looking at once this structure has changed a few times.
 //
-// Eight since the missing-judge fallback became a frozen field. The bump is
-// not decoration: every digest in `fixtures/` moved with it, and a client
-// reading a version seven document believes shortfall is always exclusion.
-// That was true then; a hackathon that freezes a
-// [`MissingJudgeFallback`](crate::constitution::MissingJudgeFallback) now
-// ranks under the named policy, and a reader who assumed otherwise would
-// mis-report who belongs on the board.
-pub const CONSTITUTION_VERSION: u32 = 8;
+// Nine since a submission may demand that the repository named in the entry
+// is proved to belong to a team member's linked GitHub account. Version eight
+// already froze the missing-judge fallback; a client reading eight has no
+// place for [`SubmissionRequirements::require_verified_repository`] and would
+// silently drop a gate the organizer froze. The bump is not decoration: every
+// digest in `fixtures/` moved with it.
+pub const CONSTITUTION_VERSION: u32 = 9;
 
 /// A judge and the tracks they are responsible for.
 #[contracttype]

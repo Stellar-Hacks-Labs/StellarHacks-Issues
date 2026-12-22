@@ -320,5 +320,9 @@ pub fn sample_metadata(env: &Env, track: Symbol) -> SubmissionMetadata {
             "CA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
         ),
         track,
+        // True in the canonical fixture so both languages agree on a digest
+        // that includes a positive verification rather than the default false
+        // that would hide a missing field in the encoding.
+        repository_verified: true,
     }
 }

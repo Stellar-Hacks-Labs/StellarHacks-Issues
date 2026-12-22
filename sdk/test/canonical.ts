@@ -31,7 +31,7 @@ const criteria = () => [
 
 export function canonicalConstitution(): Constitution {
   return {
-    version: 8,
+    version: 9,
     metadata_hash: Buffer.alloc(32, 7),
     prize_asset: PRIZE_ASSET,
     tracks: [
@@ -50,6 +50,7 @@ export function canonicalConstitution(): Constitution {
       live_url: FieldRule.Optional,
       pitch_deck: FieldRule.Optional,
       deployed_contract: FieldRule.Optional,
+      require_verified_repository: false,
     },
     registration: RegistrationPolicy.Reviewed,
     teams: { max_size: 4, multi_team_allowed: false },
@@ -109,6 +110,7 @@ export function canonicalMetadata(): SubmissionMetadata {
     pitch_deck_url: "https://cdn.example.com/lumen-split.pdf",
     deployed_contract: "CA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
     track: "payments",
+    repository_verified: true,
   };
 }
 
