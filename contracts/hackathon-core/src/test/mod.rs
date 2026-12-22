@@ -16,6 +16,7 @@ mod funding;
 mod interop;
 mod judging;
 mod lifecycle;
+mod quadratic;
 mod ranked;
 mod registration;
 mod settlement;

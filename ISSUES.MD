@@ -26,3 +26,25 @@ Append-only log of issues worked in this fork.
 - Branch: `feat/dorahacks-import`
 - Maps a DoraHacks hackathon/BUIDL export onto the shared archive shape, with tracks, bounties and public handles.
 - Imported records stay labelled as imported and not on-chain; recorded fixtures cover the mapping and the claim check.
+
+## #54 — Import: Devpost project import adapter
+
+- Branch: `feat/devpost-import`
+- Imports a public Devpost gallery or export onto read-only archive pages labelled as imported and not on chain.
+- Re-running the job updates rows keyed by source id; builders claim an entry after a verified GitHub login matches a published handle.
+
+## #53 — Identity: Create passkey smart wallets for participants without an existing Stellar wallet
+
+- Branch: `feat/passkey-wallets`
+- Adds a self-built WebAuthn account, a sponsored create flow after Google sign-in, and passkey signing for register, team, submit, vote and claim.
+- Linking still requires a challenge the caller can sign; a smart wallet the user does not control cannot be attached.
+
+## #64 — Release: Mainnet deployment pipeline with reproducible contract builds
+
+- Branch: `feat/mainnet-deploy-pipeline`
+- Pinned container build, dual-build CI that publishes Wasm hashes per release tag, mainnet prepare/verify scripts, proof page Wasm hash + release tag, runbook.
+
+## #63 — Metadata: Pin submission metadata to IPFS-compatible storage
+
+- Branch: `feat/ipfs-metadata-pin`
+- Pluggable pinning backends; pin canonical metadata JSON + assets on submit freeze; record CID with hash; verifier `submission.hash.<team>`; proof page independent fetch URL; testnet backfill script.

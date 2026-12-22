@@ -20,40 +20,9 @@
  * made rather than implied.
  */
 
-/** How long a signed challenge is worth anything, in seconds. */
-export const WINDOW_SECONDS = 300;
+import { challengeFor, timely, WINDOW_SECONDS } from "./organizer-challenge";
 
-export function challengeFor(
-  contract: string,
-  account: string,
-  issuedAt: number,
-  /**
-   * What the signature is for.
-   *
-   * Named in the message so one cannot be replayed as another. A signature
-   * proving somebody holds the organizer's key long enough to edit an event
-   * page should not also be a signature that names a team.
-   */
-  purpose: "metadata" | "team" = "metadata",
-): string {
-  return `stelhacks.v1.${purpose}:${contract}:${account}:${issuedAt}`;
-}
-
-/**
- * Whether a challenge is still inside its window.
- *
- * Both directions. A challenge dated in the future is as suspect as an old one,
- * and a clock nobody bounds is a window nobody closes.
- */
-export function timely(issuedAt: number, now = Math.floor(Date.now() / 1000)): boolean {
-  if (!Number.isFinite(issuedAt)) {
-    return false;
-  }
-
-  const age = now - issuedAt;
-
-  return age <= WINDOW_SECONDS && age >= -WINDOW_SECONDS;
-}
+export { challengeFor, timely, WINDOW_SECONDS };
 
 /**
  * Whether the signature is the organizer's, under SEP-53.
@@ -83,15 +52,25 @@ export async function signedByOrganizer({
 }): Promise<boolean> {
   const { Keypair, StrKey, hash } = await import("@stellar/stellar-sdk/base");
 
-  if (!StrKey.isValidEd25519PublicKey(organizer)) {
-    return false;
-  }
-
   if (!timely(issuedAt, now)) {
     return false;
   }
 
   const message = challengeFor(contract, account, issuedAt, purpose);
+
+  /* A passkey wallet is a contract address. Team names and project details
+     are participant writes, so those signatures are WebAuthn assertions.
+     Metadata stays a classic key: organizers are out of scope for passkeys. */
+  if (purpose === "team" && StrKey.isValidContract(organizer)) {
+    const { passkeySigned } = await import("./passkey/verify");
+
+    return passkeySigned(organizer, message, signature);
+  }
+
+  if (!StrKey.isValidEd25519PublicKey(organizer)) {
+    return false;
+  }
+
   const payload = hash(Buffer.from(`Stellar Signed Message:\n${message}`, "utf8"));
 
   try {

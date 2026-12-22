@@ -16,6 +16,8 @@ export interface VerifyArgs {
   statePath?: string;
   /** Offline event log paired with a state snapshot. */
   eventsPath?: string;
+  /** Public IPFS gateway base used for submission.hash checks. */
+  ipfsGateway?: string;
   help: boolean;
 }
 
@@ -86,6 +88,11 @@ export function parseArgs(argv: readonly string[]): VerifyArgs {
       continue;
     }
 
+    if (token === "--ipfs-gateway") {
+      args.ipfsGateway = required(argv[++index], "--ipfs-gateway");
+      continue;
+    }
+
     if (token === "--contract") {
       args.contractId = required(argv[++index], "--contract");
       continue;
@@ -125,6 +132,7 @@ Options:
   --passphrase <text>   Network passphrase
   --state <path>        Offline state fixture (no network)
   --events <path>       Offline events fixture
+  --ipfs-gateway <url>  Gateway base for submission.hash checks
   --format text|json    Report format (default: text)
   -h, --help            Show this help
 `;

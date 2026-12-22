@@ -14,6 +14,7 @@ import {
   labelOf as labelFallback,
 } from "../../../../lib/fallback";
 import { addressOf, explain, labelOf } from "../../../../lib/surplus";
+import { coreWasmHash, releaseTagLabel, WASM_RELEASE } from "../../../../lib/wasm-release";
 import { titleOf } from "../../../../lib/words";
 import { OfflineCopy } from "./offline-copy";
 import { BundleDownload } from "./bundle-download";
@@ -112,7 +113,9 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                     value={
                       rules.voteMethod === 1
                         ? `Ranked preferences, up to ${rules.maxChoices} projects, Borda count`
-                        : `${rules.votePower} points across at most ${rules.maxChoices} projects`
+                        : rules.voteMethod === 2
+                          ? `Quadratic votes, ${rules.votePower} credits, cost = votes², up to ${rules.maxChoices} projects`
+                          : `${rules.votePower} points across at most ${rules.maxChoices} projects`
                     }
                     plain
                   />
@@ -179,6 +182,21 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
             <Line label="Admitted to take part" value={String(hackers)} plain />
           </Section>
 
+          <Section title="The code">
+            <Line
+              label="Wasm hash"
+              said="SHA-256 of the hackathon-core Wasm this deployment ships. Rebuild the release tag in the pinned container and compare; the digests must match."
+              value={coreWasmHash(WASM_RELEASE)}
+            />
+            <Line
+              label="Release tag"
+              said="The git tag whose container build produced that hash. CI publishes the same digests on the GitHub Release for the tag."
+              value={releaseTagLabel(WASM_RELEASE)}
+              waiting="No release tag has been cut yet; the hash above is the recorded testnet build."
+              plain
+            />
+          </Section>
+
           <Section title="The entries">
             {entries.length === 0 ? (
               <Empty>Nothing has been entered yet.</Empty>
@@ -200,6 +218,33 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                     <Chain title="What the contract pinned about this project">
                       {entry.digest}
                     </Chain>
+
+                    {entry.contentCid !== null && (
+                      <>
+                        <p className="text-[0.875rem] text-ink-faint">
+                          Content CID:{" "}
+                          <span className="font-mono text-ink-soft">{entry.contentCid}</span>
+                        </p>
+                        {entry.fetchUrl !== null && (
+                          <p className="text-[0.875rem] text-ink-faint">
+                            Fetch independently:{" "}
+                            <a
+                              href={entry.fetchUrl}
+                              className="underline underline-offset-4 hover:text-ink break-all"
+                              rel="noreferrer"
+                              target="_blank"
+                            >
+                              {entry.fetchUrl}
+                            </a>
+                          </p>
+                        )}
+                        <p className="text-[0.8125rem] text-ink-faint">
+                          Hash the JSON at that URL the same way the submit form does
+                          (sorted keys, SHA-256) and compare it to the digest above. No
+                          StelHacks API is required.
+                        </p>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

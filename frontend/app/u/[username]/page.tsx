@@ -6,6 +6,8 @@ import { Joined } from "../../account/joined";
 import { Mark, type Where } from "../../components/marks";
 import { currentUser } from "../../../lib/supabase/server";
 import { nameOf, profileNamed, type Profile } from "../../../lib/profile";
+import { claimsForProfile } from "../../../lib/archive";
+import { providerName } from "../../../lib/import/present";
 import { flagOf, placeOf } from "../../../lib/countries";
 import { ReportButton } from "../../components/report-button";
 import { profileReportTarget } from "../../../lib/profile";
@@ -54,6 +56,7 @@ export default async function PublicProfile({ params }: PageProps<"/u/[username]
 
   const me = await currentUser();
   const mine = me !== null && me.id === profile.id;
+  const claimed = mine ? await claimsForProfile(profile.id) : [];
 
   const name = nameOf(profile, null, { public: true });
   const place = placeOf(profile.country, profile.city);
@@ -136,6 +139,32 @@ export default async function PublicProfile({ params }: PageProps<"/u/[username]
             </Panel>
           )}
         </div>
+
+        {mine && claimed.length > 0 && (
+          <div className="mt-6">
+            <Panel title="Imported entries">
+              <p className="text-[0.9375rem] text-ink-soft">
+                Claimed from another platform. These are not on-chain results.
+              </p>
+              <ul className="mt-4 space-y-2">
+                {claimed.map((entry) => (
+                  <li key={`${entry.hackathonSlug}/${entry.projectSlug}`}>
+                    <a
+                      href={`/archive/${entry.hackathonSlug}/${entry.projectSlug}`}
+                      className="underline underline-offset-2"
+                    >
+                      {entry.title}
+                    </a>
+                    <span className="text-ink-soft">
+                      {" "}
+                      · {entry.hackathonName} · imported from {providerName(entry.provider)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          </div>
+        )}
       </Measure>
     
       <ReportButton targetType="profile" targetId={profileReportTarget(profile.username).id} />

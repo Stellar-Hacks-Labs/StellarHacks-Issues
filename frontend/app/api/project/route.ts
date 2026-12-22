@@ -39,6 +39,8 @@ interface Body {
   live_url?: string;
   demo_video_url?: string;
   contract_address?: string;
+  /** IPFS CID of the pinned metadata package, when pinning succeeded. */
+  content_cid?: string;
   /** Signed by a member of the team, over the challenge in `lib/organizer.ts`. */
   signature: string;
   issuedAt: number;
@@ -133,6 +135,10 @@ export async function POST(request: Request) {
     contract_address: looksLikeContract(String(body.contract_address ?? ""))
       ? String(body.contract_address)
       : null,
+    content_cid:
+      typeof body.content_cid === "string" && body.content_cid.trim().length > 0
+        ? body.content_cid.trim().replace(/^ipfs:\/\//, "")
+        : null,
   };
 
   async function save(what: Record<string, unknown>) {
@@ -185,6 +191,7 @@ const OPTIONAL_PRESENTATION_COLUMNS = new Set([
   "banner_url",
   "pitch_deck_url",
   "contract_address",
+  "content_cid",
 ]);
 
 function missingOptionalColumn(message: string): string | null {

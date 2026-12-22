@@ -1,0 +1,28 @@
+{
+  "network": "mainnet",
+  "network_passphrase": "Public Global Stellar Network ; September 2015",
+  "release_tag": null,
+  "prepared_at": null,
+  "operator": null,
+  "contracts": {
+    "hackathon-core": {
+      "wasm_file": "hackathon_core.wasm",
+      "wasm_hash": null,
+      "address": null,
+      "upload_tx": null,
+      "deploy_tx": null,
+      "unsigned_upload_xdr": null,
+      "unsigned_deploy_xdr": null
+    },
+    "prize-vault": {
+      "wasm_file": "prize_vault.wasm",
+      "wasm_hash": null,
+      "address": null,
+      "upload_tx": null,
+      "deploy_tx": null,
+      "unsigned_upload_xdr": null,
+      "unsigned_deploy_xdr": null
+    }
+  },
+  "notes": "Filled by contracts/scripts/mainnet-prepare.sh. Addresses and transaction hashes are recorded after the operator signs and submits. contracts/scripts/mainnet-verify.sh fails on any on-chain Wasm hash that does not match this file."
+}

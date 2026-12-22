@@ -1,7 +1,7 @@
 /**
  * GitHub logins, as the claim check compares them.
  *
- * A DoraHacks BUIDL names members by whatever handle they published. A claim
+ * A Devpost gallery or DoraHacks BUIDL names members by whatever handle they published. A claim
  * is only allowed against a GitHub identity the signed-in account actually
  * holds, so both sides have to be reduced to the same bare login before they
  * are compared. The typed `github_username` on a profile is not that proof:

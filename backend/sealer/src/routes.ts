@@ -1,5 +1,7 @@
 import { fromHex, toHex, verifySealed } from "@stelhacks/sdk";
 
+import { ballotSignatureShape, passkeyBallotHolds } from "./passkey.js";
+
 import { settings } from "./config.js";
 import { core, sealer } from "./core.js";
 import { log, metrics, serviceHealth, tracker } from "./health.js";
@@ -146,6 +148,18 @@ async function takeScorecard(raw: unknown): Promise<unknown | Failure> {
   return issue(leaf, sealer, Math.floor(Date.now() / 1000));
 }
 
+async function ballotSigned(
+  voter: string,
+  leafHex: string,
+  signed: { signer: string; leaf: Uint8Array; signature: Buffer },
+): Promise<boolean> {
+  if (/^C[A-Z2-7]{55}$/.test(voter)) {
+    return passkeyBallotHolds(voter, leafHex, signed.signature.toString("hex"));
+  }
+
+  return verifySealed(signed);
+}
+
 async function takeBallot(raw: unknown): Promise<unknown | Failure> {
   if (!isRecord(raw)) {
     return refuse(400, "that is not a ballot");
@@ -159,11 +173,11 @@ async function takeBallot(raw: unknown): Promise<unknown | Failure> {
   if (
     contract === null ||
     typeof voter !== "string" ||
-    !/^G[A-Z2-7]{55}$/.test(voter) ||
+    !/^[GC][A-Z2-7]{55}$/.test(voter) ||
     typeof leafHex !== "string" ||
     !/^[0-9a-f]{64}$/.test(leafHex) ||
     typeof signature !== "string" ||
-    !/^[0-9a-f]{128}$/.test(signature) ||
+    !ballotSignatureShape(voter, signature) ||
     !isSealedInput(raw["sealed"])
   ) {
     return refuse(400, "a ballot needs its public identity, signed leaf and sealed choices");
@@ -190,7 +204,7 @@ async function takeBallot(raw: unknown): Promise<unknown | Failure> {
     signature: Buffer.from(body.signature, "hex"),
   };
 
-  if (!verifySealed(signed)) {
+  if (!(await ballotSigned(body.voter, body.leafHex, signed))) {
     return refuse(400, "that signature does not cover that ballot leaf");
   }
 

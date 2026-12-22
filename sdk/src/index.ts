@@ -54,7 +54,7 @@ export {
   type UnknownEvent,
   type RawEvent,
 } from "./events.js";
-export { bordaPoints } from "./verify/ballots.js";
+export { bordaPoints, quadraticCost, quadraticFits } from "./verify/ballots.js";
 export {
   rankTrack,
   compare,
@@ -128,3 +128,23 @@ export type {
 } from "hackathon-core";
 
 export * as verify from "./verify/index.js";
+export * as pin from "./pin/index.js";
+export {
+  PIN_FORMAT,
+  PIN_VERSION,
+  METADATA_PATH,
+  buildPinFiles,
+  hashCanonicalMetadata,
+  encodeCanonicalMetadata,
+  createPinningBackend,
+  pinningConfigFromEnv,
+  fetchPinnedMetadata,
+  publicFetchUrl,
+  parseIpfsUri,
+  ipfsUri,
+  MemoryPinningBackend,
+  type CanonicalFields,
+  type PinResult,
+  type PinningBackend,
+  type PinningConfig,
+} from "./pin/index.js";

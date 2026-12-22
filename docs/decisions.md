@@ -687,9 +687,72 @@ size. The ranked module closes that door; points hackathons stay as they were.
 `fixtures/constitution.*` moved with it. Canonical points ballots hash as
 before.
 
+## 31. Quadratic voting spends a frozen credit budget
+
+**The gap was** PRD §7.2 and issue 57: a community vote whose cost is the
+square of the votes placed.
+
+**Decided.** `VoteMethod::Quadratic` reuses `power` as the per-voter credit
+budget. A ballot names projects in the same ascending order as a points
+ballot; `weight` is the number of votes. Casting `n` votes for one project
+costs `n²` credits. The sum of those costs must not exceed the budget.
+Leftover credits are allowed, because an unused credit is not influence.
+The tally adds the votes, not the credits. Self-votes are refused, matching
+ranked preferences. The page refuses a ballot that would exceed the budget
+before it is sealed, and the contract refuses the same ballot at the reveal.
+
+**Why the version stays at nine.** The XDR layout did not move. `Quadratic`
+is a new discriminant of the method field version nine already hashes.
+Canonical points ballots still hash as before.
+
 ---
 
-## 31. Delegated voting is one hop and freezes at the snapshot
+## 32. Participants without a wallet get a passkey smart account built here
+
+**The PRD said** identity is Google and signing is Stellar, and somebody with
+no wallet gets a passkey smart wallet created for them. Decision 23 refused
+that and asked every participant to bring a wallet.
+
+**Decided.** A signed-in participant with no wallet can create a passkey,
+deploy `passkey-account` on testnet through a sponsored transaction, and link
+the `C…` address with the existing challenge. Register, team, submit, vote and
+claim then sign with that passkey. The comparison is in
+`docs/passkey-wallets.md`.
+
+**Why.** Decision 23 was right that `passkey-kit` is the wrong dependency for
+this product: SDK 16 against our 17, no third party audit, an external
+relayer. It was wrong that the alternative was "go and open a wallet". A
+narrow account contract, a sponsor key the server holds, and the linking
+challenge that already exists are enough for the participant path. Organizers
+and judges are unchanged.
+
+**What this costs.** A sponsor secret, a wasm this repository now builds, and
+`C…` addresses in tables that used to accept only `G…`. Linking still refuses
+an address the caller cannot sign for.
+
+---
+
+## 33. Metadata hosting is IPFS-compatible pinning
+
+**Decided.** On submission freeze the canonical metadata JSON and available
+assets are pinned through a pluggable backend (Supabase `pins` bucket by
+default, or Kubo HTTP / web3.storage). The CID is recorded beside the digest
+(`projects.content_cid`) and, when pinning succeeds, written into the on-chain
+URI as `ipfs://<cid>`. The proof page links a public gateway URL. The
+independent verifier recomputes `submission.hash.<team>` from that gateway
+without calling the StelHacks API. Supabase `projects` remains the gallery
+mirror.
+
+**Why.** A digest on chain without fetchable bytes still forces readers to
+trust this site for the write-up. Pinning closes open decision 4: the content
+is content-addressed and checkable from public infrastructure.
+
+**What this is not.** Replacing Supabase for day-to-day gallery reads, or
+requiring every historical entry to revise its URI before the next reveal.
+
+---
+
+## 34. Delegated voting is one hop and freezes at the snapshot
 
 **The gap was** PRD §7.2 and issue 58: an eligible voter may hand their
 ballot to another eligible voter before the vote window.
@@ -713,4 +776,3 @@ ballots, and public membership.
 - The remaining constitution pieces: disqualification threshold, appeal window,
   settlement safety window, prize claim period, no award refund route,
   cancellation policy.
-- Metadata hosting: object storage or IPFS compatible storage.

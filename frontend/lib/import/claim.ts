@@ -6,7 +6,7 @@ import { githubLogin, sameGithub } from "./github";
  *
  * The match is the GitHub login the session proved, against a GitHub login the
  * source published for a member of that project. A handle that is not a GitHub
- * login cannot be claimed this way: DoraHacks usernames are not GitHub accounts,
+ * login cannot be claimed this way: Devpost and DoraHacks usernames are not GitHub accounts,
  * and treating them as such would let the wrong person take the entry.
  */
 

@@ -93,6 +93,38 @@ export function rankedChoices(order: readonly number[]): Choice[] {
   return ordered(order.map((team, index) => ({ team, weight: index + 1 })));
 }
 
+/** Credits spent by casting `votes` for one project. Cost is the square. */
+export function quadraticCost(votes: number): number {
+  return votes * votes;
+}
+
+/** Credits a quadratic ballot has already spent. */
+export function quadraticSpent(placed: Readonly<Record<number, number>>): number {
+  return Object.values(placed).reduce((total, votes) => total + quadraticCost(votes), 0);
+}
+
+/**
+ * Cost of one more vote on a project that already holds `votes`.
+ *
+ * Going from n to n+1 costs (n+1)² − n², which is 2n+1. The page shows this
+ * beside the control so a voter can see the next vote before they spend it.
+ */
+export function nextVoteCost(votes: number): number {
+  return quadraticCost(votes + 1) - quadraticCost(votes);
+}
+
+/** Whether these placements stay inside the frozen credit budget. */
+export function quadraticFits(placed: Readonly<Record<number, number>>, budget: number): boolean {
+  return quadraticSpent(placed) <= budget;
+}
+
+/** A quadratic ballot in the one spelling the contract hashes. */
+export function quadraticChoices(placed: Readonly<Record<number, number>>): Choice[] {
+  return ordered(
+    Object.entries(placed).map(([team, weight]) => ({ team: Number(team), weight })),
+  );
+}
+
 /** Moves one team up or down a ranked shortlist, keeping the rest in place. */
 export function moveRank(order: readonly number[], team: number, by: number): number[] {
   const at = order.indexOf(team);

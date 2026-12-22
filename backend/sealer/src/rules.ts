@@ -22,7 +22,7 @@ export interface BallotRules {
   power: number;
   /** The most projects one ballot may be spread across. */
   maxChoices: number;
-  /** Zero for points, one for ranked preferences. */
+  /** Zero for points, one for ranked preferences, two for quadratic credits. */
   method: number;
 }
 
@@ -63,12 +63,34 @@ export function fits(choices: readonly VoteChoice[], rules: BallotRules): boolea
     return ranks.every((rank, index) => rank === index + 1);
   }
 
+  if (rules.method === 2) {
+    let spent = 0;
+    for (const choice of choices) {
+      if (choice.weight <= 0) {
+        return false;
+      }
+      spent += choice.weight * choice.weight;
+      if (spent > rules.power) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   const spent = choices.reduce((total, choice) => total + choice.weight, 0);
 
   return spent === rules.power;
 }
 
 function voteMethodOf(raw: unknown): number {
+  if (raw === 2 || raw === "2" || raw === "Quadratic") {
+    return 2;
+  }
+
+  if (typeof raw === "object" && raw !== null && (raw as { tag?: string }).tag === "Quadratic") {
+    return 2;
+  }
+
   if (raw === 1 || raw === "1" || raw === "Ranked") {
     return 1;
   }

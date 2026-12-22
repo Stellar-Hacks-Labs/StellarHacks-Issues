@@ -19,6 +19,12 @@ pub enum VoteMethod {
     /// `max_choices` points, last place is worth one, and an unranked project
     /// is worth nothing. Documented in `docs/decisions.md`.
     Ranked = 1,
+    /// Each wallet holds a credit budget of `power`. Casting `n` votes for one
+    /// project costs `n²` credits, and the community tally adds the votes
+    /// themselves rather than the credits they cost. Leftover credits are
+    /// allowed: an unused credit is simply not spent. Documented in
+    /// `docs/decisions.md`.
+    Quadratic = 2,
 }
 
 /// The judge and community shares are expressed in basis points and always add
@@ -54,6 +60,8 @@ pub struct VotePolicy {
     /// The community's share of the final score, in basis points.
     pub community_bps: u32,
     /// How many points one wallet has to place, all of which it must spend.
+    /// Under quadratic voting this is the credit budget instead, and a ballot
+    /// may leave credits unspent.
     //
     // Frozen with everything else that decides an outcome. An organizer who
     // could raise it mid week would be handing more influence to whoever had
@@ -115,6 +123,22 @@ impl VotePolicy {
         self.method == VoteMethod::Ranked
     }
 
+    /// Whether this vote is the quadratic credit-budget method.
+    pub fn quadratic_credits(&self) -> bool {
+        self.method == VoteMethod::Quadratic
+    }
+
+    /// A crowd vote whose cost is the square of the votes placed.
+    pub fn quadratic() -> VotePolicy {
+        VotePolicy {
+            judge_bps: 0,
+            community_bps: VOTE_SPLIT_TOTAL_BPS,
+            power: DEFAULT_VOTE_POWER,
+            max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Quadratic,
+        }
+    }
+
     /// Whether there is a community vote to run at all.
     pub fn community_vote_enabled(&self) -> bool {
         self.community_bps > 0
@@ -152,6 +176,18 @@ impl VotePolicy {
         configured and then quietly switched off. */
         if !self.community_vote_enabled() {
             if self.power != 0 || self.max_choices != 0 || self.method != VoteMethod::Points {
+                return Err(Error::ConstitutionInvalid);
+            }
+
+            return Ok(());
+        }
+
+        if self.quadratic_credits() {
+            /* The budget is the whole rule. A quadratic ballot may spend less
+            than the budget, so the points-method floor of one point per
+            allowed choice does not apply: a wallet with one credit can still
+            cast one vote. */
+            if self.power == 0 || self.max_choices == 0 || self.power > MAX_VOTE_POWER {
                 return Err(Error::ConstitutionInvalid);
             }
 
@@ -315,6 +351,29 @@ mod test {
     fn a_judges_only_split_cannot_name_the_ranked_method() {
         let mut contradictory = VotePolicy::judges_only();
         contradictory.method = VoteMethod::Ranked;
+
+        assert_eq!(contradictory.validate(), Err(Error::ConstitutionInvalid));
+    }
+
+    #[test]
+    fn a_quadratic_community_vote_needs_a_credit_budget() {
+        assert_eq!(VotePolicy::quadratic().validate(), Ok(()));
+
+        let mut empty = VotePolicy::quadratic();
+        empty.power = 0;
+        assert_eq!(empty.validate(), Err(Error::ConstitutionInvalid));
+
+        let mut wide = VotePolicy::quadratic();
+        wide.max_choices = 0;
+        assert_eq!(wide.validate(), Err(Error::ConstitutionInvalid));
+    }
+
+    #[test]
+    fn a_judges_only_split_cannot_name_the_quadratic_method() {
+        let mut contradictory = VotePolicy::judges_only();
+        contradictory.method = VoteMethod::Quadratic;
+        contradictory.power = DEFAULT_VOTE_POWER;
+        contradictory.max_choices = DEFAULT_MAX_CHOICES;
 
         assert_eq!(contradictory.validate(), Err(Error::ConstitutionInvalid));
     }

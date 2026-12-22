@@ -451,6 +451,7 @@ multi_team_allowed: boolean;
 export enum VoteMethod {
   Points = 0,
   Ranked = 1,
+  Quadratic = 2,
 }
 
 

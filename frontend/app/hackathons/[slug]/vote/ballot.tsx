@@ -15,8 +15,12 @@ import {
   mayVote,
   membershipOf,
   moveRank,
+  nextVoteCost,
   ordered,
   payloadFor,
+  quadraticChoices,
+  quadraticFits,
+  quadraticSpent,
   rankedChoices,
   submitBallot,
   type Choice,
@@ -186,6 +190,18 @@ export function Ballot({
     );
   }
 
+  if (method === 2) {
+    return (
+      <QuadraticBallot
+        contractId={contractId}
+        entries={entries}
+        budget={power}
+        maxChoices={maxChoices}
+        revealAt={revealAt}
+      />
+    );
+  }
+
   if (!sealingConfigured()) {
     return (
       <Sheet>
@@ -340,6 +356,252 @@ export function Ballot({
           {complete
             ? "One signature. Nothing is paid and nothing goes on chain until the reveal."
             : `Place all ${power} points to send.`}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Quadratic voting: remaining credits, and the cost of one more vote.
+ *
+ * The next vote on a project that already holds n votes costs 2n+1 credits.
+ * The page refuses a placement that would exceed the frozen budget, which is
+ * the same refusal the contract repeats at the reveal.
+ */
+function QuadraticBallot({
+  contractId,
+  entries,
+  budget,
+  maxChoices,
+  revealAt,
+}: {
+  contractId: string;
+  entries: Standing[];
+  budget: number;
+  maxChoices: number;
+  revealAt: number | null;
+}) {
+  const { wallet } = useWallet();
+  const address = wallet?.address;
+
+  const [placed, setPlaced] = useState<Record<number, number>>({});
+  const [admitted, setAdmitted] = useState<boolean | null>(null);
+  const [ownTeams, setOwnTeams] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [sealed, setSealed] = useState<{ leaf: string; receipt: string } | null>(null);
+
+  useEffect(() => {
+    if (address === undefined) {
+      setAdmitted(null);
+      return;
+    }
+
+    let current = true;
+    void mayVote(contractId, address).then((may) => {
+      if (current) {
+        setAdmitted(may);
+      }
+    });
+    void membershipOf(contractId, address).then((teams) => {
+      if (current) {
+        setOwnTeams(teams);
+      }
+    });
+
+    return () => {
+      current = false;
+    };
+  }, [address, contractId]);
+
+  const spent = quadraticSpent(placed);
+  const left = budget - spent;
+  const backing = Object.values(placed).filter((votes) => votes > 0).length;
+  const complete = backing > 0 && quadraticFits(placed, budget);
+
+  function canAdd(team: number): boolean {
+    if (ownTeams.includes(team)) {
+      return false;
+    }
+    if ((placed[team] ?? 0) === 0 && backing >= maxChoices) {
+      return false;
+    }
+    return nextVoteCost(placed[team] ?? 0) <= left;
+  }
+
+  function move(team: number, by: number) {
+    setRefused(null);
+    setPlaced((held) => {
+      const now = Math.max(0, (held[team] ?? 0) + by);
+      const next = { ...held, [team]: now };
+      if (!quadraticFits(next, budget)) {
+        setRefused("That vote would spend more credits than this ballot holds.");
+        return held;
+      }
+      return next;
+    });
+  }
+
+  async function seal() {
+    if (address === undefined || !complete || revealAt === null) {
+      return;
+    }
+
+    if (!quadraticFits(placed, budget)) {
+      setRefused("That vote would spend more credits than this ballot holds.");
+      return;
+    }
+
+    setBusy(true);
+    setRefused(null);
+
+    try {
+      const choices: Choice[] = quadraticChoices(placed);
+      const leaf = await leafOf(address, choices);
+      const signature = await proveAddress(address, payloadFor(leaf));
+      const receipt = await submitBallot(
+        contractId,
+        address,
+        choices,
+        leaf,
+        hexFrom(signature),
+        revealAt,
+      );
+
+      setSealed({ leaf: toHex(leaf), receipt: receipt.signature });
+    } catch (error) {
+      const said = error instanceof Error ? error.message : "";
+      setRefused(
+        said.includes("Failed to fetch") || said.length === 0
+          ? "Could not reach the collection service. It may not be running."
+          : said,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!sealingConfigured()) {
+    return (
+      <Sheet>
+        <p className="text-ink-soft">
+          No collection service is configured for this deployment, so a ballot has nowhere to go.
+        </p>
+      </Sheet>
+    );
+  }
+
+  if (sealed !== null) {
+    return (
+      <Sheet>
+        <h2 className="text-[1.25rem]">Your ballot is sealed</h2>
+        <p className="mt-3 text-ink-soft">
+          It stays sealed until the reveal, when it is opened on chain with everybody else&apos;s.
+        </p>
+      </Sheet>
+    );
+  }
+
+  if (address === undefined) {
+    return (
+      <Sheet>
+        <p className="text-ink-soft">
+          Connect the wallet you were admitted with. A ballot is signed by a key rather than by an
+          account, so that is what decides whether it counts.
+        </p>
+      </Sheet>
+    );
+  }
+
+  if (admitted === false) {
+    return (
+      <Sheet>
+        <p className="text-ink-soft">
+          This wallet was not admitted to this hackathon, so it holds no ballot here.
+        </p>
+      </Sheet>
+    );
+  }
+
+  return (
+    <div className="mt-8">
+      <div className="sticky top-4 z-10 rounded-lg bg-paper/95 px-5 py-4 ring-1 ring-rule backdrop-blur">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <p className="text-[1.125rem]">
+            <span className="tabular-nums">{left}</span> of {budget} credits left
+          </p>
+          <p className="text-[0.9375rem] text-ink-faint">
+            Backing {backing} of at most {maxChoices} projects
+          </p>
+        </div>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-rule">
+          <div
+            className="h-full rounded-full bg-ink transition-[width] duration-200"
+            style={{ width: `${budget === 0 ? 0 : (spent / budget) * 100}%` }}
+          />
+        </div>
+      </div>
+
+      <ul className="mt-6 space-y-3">
+        {entries.map((entry) => {
+          const votes = placed[entry.team] ?? 0;
+          const own = ownTeams.includes(entry.team);
+          const next = nextVoteCost(votes);
+
+          return (
+            <li
+              key={entry.team}
+              className={`rounded-lg px-5 py-4 ring-1 ${votes > 0 ? "bg-paper-sunk ring-ink/40" : "ring-rule"}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="truncate text-[1.0625rem]">
+                    {entry.card?.title ?? entry.card?.teamName ?? `Team ${entry.team}`}
+                  </p>
+                  <p className="mt-1 text-[0.8125rem] text-ink-faint">
+                    {own
+                      ? "Your own project cannot receive a vote."
+                      : `Next vote costs ${next} credit${next === 1 ? "" : "s"}`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Button
+                    type="button"
+                    intent="quiet"
+                    onClick={() => move(entry.team, -1)}
+                    disabled={votes === 0 || busy}
+                    aria-label={`Take a vote off ${entry.card?.title ?? `team ${entry.team}`}`}
+                  >
+                    −
+                  </Button>
+                  <span className="w-8 text-center text-[1.125rem] tabular-nums">{votes}</span>
+                  <Button
+                    type="button"
+                    intent="quiet"
+                    onClick={() => move(entry.team, 1)}
+                    disabled={!canAdd(entry.team) || busy}
+                    aria-label={`Put a vote on ${entry.card?.title ?? `team ${entry.team}`}`}
+                  >
+                    +
+                  </Button>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {refused !== null ? <p className="mt-6 text-[0.9375rem] text-danger">{refused}</p> : null}
+
+      <div className="mt-8 flex flex-wrap items-center gap-4">
+        <Button type="button" onClick={() => void seal()} disabled={!complete || busy || revealAt === null}>
+          {busy ? "Sealing…" : "Seal and send"}
+        </Button>
+        <p className="text-[0.9375rem] text-ink-faint">
+          {complete
+            ? "One signature. Unused credits stay unused. Nothing goes on chain until the reveal."
+            : "Cast at least one vote, and stay inside the credit budget."}
         </p>
       </div>
     </div>

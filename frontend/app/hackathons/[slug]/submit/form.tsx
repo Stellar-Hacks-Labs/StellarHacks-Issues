@@ -11,7 +11,7 @@ import { uploadDeck } from "../../../../lib/artwork";
 import { SpecHeading } from "../../../components/spec";
 import { useWallet } from "../../../components/wallet-context";
 import { arg, send, type Sent } from "../../../../lib/send";
-import { challengeFor } from "../../../../lib/organizer";
+import { challengeFor } from "../../../../lib/organizer-challenge";
 import { metadataHash, standingOf, type Standing } from "../../../../lib/participate";
 import { proveAddressHex } from "../../../../lib/wallet";
 import type { Track } from "../../../../lib/rules";
@@ -73,6 +73,8 @@ export function SubmitForm({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [chainAccepted, setChainAccepted] = useState(false);
+  /** CID recorded at freeze time so a retry of the off-chain save keeps it. */
+  const [contentCid, setContentCid] = useState<string | null>(null);
 
   const [track, setTrack] = useState(tracks[0]?.id ?? "");
   const [title, setTitle] = useState("");
@@ -121,7 +123,11 @@ export function SubmitForm({
     !missing(requires.pitchDeck, deck) &&
     !missing(requires.deployedContract, deployed);
 
-  async function saveProject(address: string, teamId: number): Promise<string | null> {
+  async function saveProject(
+    address: string,
+    teamId: number,
+    cid: string | null = contentCid,
+  ): Promise<string | null> {
     if (userId === null) {
       return "Your entry is on-chain, but its title, description and artwork need a signed-in StelHacks account before they can be saved.";
     }
@@ -145,6 +151,7 @@ export function SubmitForm({
           repository_url: repo.trim(),
           live_url: live.trim(),
           demo_video_url: video.trim(),
+          content_cid: cid ?? undefined,
           issuedAt,
           signature: await proveAddressHex(
             address,
@@ -206,15 +213,24 @@ export function SubmitForm({
       const digest = await metadataHash(pinned);
 
       /*
-        The URI is public contract state, so it must never be the repository or
-        another private submission field. It points back to the StelHacks page
-        instead; that page reads the write-up through RLS and therefore keeps
-        the same Public / Participants / Restricted rule as the gallery.
+        Pin the canonical JSON (and assets) so a stranger can fetch the bytes
+        from an IPFS gateway and recompute the digest without this API. When
+        pinning is unavailable the contract URI falls back to the project page.
       */
-      const projectUri = new URL(
+      let projectUri = new URL(
         `/hackathons/${encodeURIComponent(slug)}/projects/${team}`,
         window.location.origin,
       ).toString();
+      let frozenCid = contentCid;
+
+      if (userId !== null) {
+        const pin = await pinPackage(address, team, pinned);
+        if (pin !== null) {
+          frozenCid = pin.cid;
+          setContentCid(pin.cid);
+          projectUri = pin.uri;
+        }
+      }
 
       const outcome: Sent = await send(
         contractId,
@@ -237,11 +253,23 @@ export function SubmitForm({
       }
 
       setChainAccepted(true);
+
+      /* A failed description write no longer masquerades as success. The
+         on-chain entry is already safe, and the next press retries only this
+         off-chain half instead of asking the wallet to submit it again. */
+      const saveError = await saveProject(address, team, frozenCid);
+
+      if (saveError !== null) {
+        setFailed(saveError);
+        setBusy(false);
+
+        return;
+      }
+
+      router.push(`/hackathons/${slug}?tab=projects`);
+      return;
     }
 
-    /* A failed description write no longer masquerades as success. The
-       on-chain entry is already safe, and the next press retries only this
-       off-chain half instead of asking the wallet to submit it again. */
     const saveError = await saveProject(address, team);
 
     if (saveError !== null) {
@@ -252,6 +280,57 @@ export function SubmitForm({
     }
 
     router.push(`/hackathons/${slug}?tab=projects`);
+  }
+
+  async function pinPackage(
+    member: string,
+    teamId: number,
+    fields: Record<string, string>,
+  ): Promise<{ cid: string; uri: string } | null> {
+    if (userId === null) {
+      return null;
+    }
+
+    try {
+      const issuedAt = Math.floor(Date.now() / 1000);
+      const response = await fetch("/api/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contract: contractId,
+          teamId,
+          title: fields["title"] ?? title.trim(),
+          summary: fields["summary"],
+          description: fields["description"],
+          contract_address: fields["contract_address"],
+          repository: fields["repository"],
+          live: fields["live"],
+          video: fields["video"],
+          deck: fields["deck"],
+          logo_url: logo,
+          banner_url: banner,
+          pitch_deck_url: deck,
+          issuedAt,
+          signature: await proveAddressHex(
+            member,
+            challengeFor(contractId, userId, issuedAt, "team"),
+          ),
+        }),
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const body = (await response.json()) as { cid?: unknown; uri?: unknown };
+      if (typeof body.cid !== "string" || typeof body.uri !== "string") {
+        return null;
+      }
+
+      return { cid: body.cid, uri: body.uri };
+    } catch {
+      return null;
+    }
   }
 
   if (!known) {
