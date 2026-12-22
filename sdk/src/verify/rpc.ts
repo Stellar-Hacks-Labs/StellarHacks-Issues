@@ -9,6 +9,7 @@ import { parseDisclosures, type Disclosures } from "./disclosures.js";
 import { parseEventFixture, type VerifierEvent } from "./events.js";
 import type { PayoutSnapshot } from "./payouts.js";
 import type { RootSnapshot } from "./roots.js";
+import type { PublishedSubmission } from "./submissions.js";
 /**
  * Load everything the verifier needs, either from Soroban RPC or from fixtures.
  *
@@ -25,6 +26,8 @@ export interface LoadedHackathon {
   roots: RootSnapshot;
   disclosures: Disclosures;
   projects: ProjectData[];
+  /** On-chain submission digests and URIs, for independent metadata checks. */
+  submissions: PublishedSubmission[];
   topVotes: number;
   voteWeights: Record<number, number>;
   rankings: Record<string, Placement[]>;
@@ -66,6 +69,7 @@ function loadFromFixtures(
 
   const disclosures = parseDisclosures(state["disclosures"] ?? state);
   const projects = readProjects(state["projects"]);
+  const submissions = readSubmissions(state["submissions"]);
   const rankings = readRankings(state["rankings"]);
   const voteWeights = readNumberMap(state["voteWeights"]);
   const topVotes =
@@ -99,6 +103,7 @@ function loadFromFixtures(
     },
     disclosures,
     projects,
+    submissions,
     topVotes,
     voteWeights,
     rankings,
@@ -137,6 +142,7 @@ async function loadFromRpc(options: LoadOptions): Promise<LoadedHackathon> {
   const teams = (await core.team_count()).result;
   const topVotes = (await core.top_vote_weight()).result;
   const projects: ProjectData[] = [];
+  const submissions: PublishedSubmission[] = [];
   const voteWeights: Record<number, number> = {};
   const teamRosters: { id: number; members: string[] }[] = [];
 
@@ -169,6 +175,13 @@ async function loadFromRpc(options: LoadOptions): Promise<LoadedHackathon> {
       scores: { count: scores.count, total: BigInt(scores.total) },
       votes,
       criterionTallies,
+    });
+
+    submissions.push({
+      team,
+      track: entry.track,
+      uri: entry.uri,
+      metadataHash: toHex(new Uint8Array(entry.metadata_hash)),
     });
 
     const roster = (await core.team_by_id({ id: team })).result;
@@ -224,6 +237,7 @@ async function loadFromRpc(options: LoadOptions): Promise<LoadedHackathon> {
     roots: { scoreRoot, ballotRoot },
     disclosures,
     projects,
+    submissions,
     topVotes,
     voteWeights,
     rankings,
@@ -235,6 +249,22 @@ async function loadFromRpc(options: LoadOptions): Promise<LoadedHackathon> {
     },
     offline: false,
   };
+}
+
+function readSubmissions(raw: unknown): PublishedSubmission[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  return raw.map((entry) => {
+    const body = entry as Record<string, unknown>;
+    return {
+      team: Number(body["team"]),
+      track: String(body["track"] ?? ""),
+      uri: String(body["uri"] ?? ""),
+      metadataHash: normalizeHex(String(body["metadataHash"] ?? body["metadata_hash"] ?? "")),
+    };
+  });
 }
 
 function readProjects(raw: unknown): ProjectData[] {

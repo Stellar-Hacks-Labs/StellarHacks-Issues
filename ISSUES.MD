@@ -43,3 +43,8 @@ Append-only log of issues worked in this fork.
 
 - Branch: `feat/mainnet-deploy-pipeline`
 - Pinned container build, dual-build CI that publishes Wasm hashes per release tag, mainnet prepare/verify scripts, proof page Wasm hash + release tag, runbook.
+
+## #63 — Metadata: Pin submission metadata to IPFS-compatible storage
+
+- Branch: `feat/ipfs-metadata-pin`
+- Pluggable pinning backends; pin canonical metadata JSON + assets on submit freeze; record CID with hash; verifier `submission.hash.<team>`; proof page independent fetch URL; testnet backfill script.

@@ -12,6 +12,7 @@
  */
 
 import { db } from "./chain";
+import { pinsGatewayBase } from "./pin/gateway";
 
 const rpcUrl = process.env["NEXT_PUBLIC_STELLAR_RPC_URL"];
 const passphrase = process.env["NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE"];
@@ -22,6 +23,13 @@ export interface Entry {
   uri: string;
   /** Hex, no prefix. What the contract pinned about this project. */
   digest: string;
+  /**
+   * IPFS CID when the URI is `ipfs://…` or when the projects row recorded one.
+   * Absent for entries that still point only at the site.
+   */
+  contentCid: string | null;
+  /** Public gateway URL for metadata.json, when a CID is known. */
+  fetchUrl: string | null;
   members: string[];
   /** Set once the organizer has struck it out during screening. */
   invalid: boolean;
@@ -96,6 +104,8 @@ export async function entriesOf(
     return [];
   }
 
+  const storedCids = await contentCidsOf(contractId);
+
   const found = await Promise.all(
     Array.from({ length: teams }, (_, index) => index + 1).map(
       async (team): Promise<Entry | null> => {
@@ -124,12 +134,22 @@ export async function entriesOf(
         ]);
 
         const members = roster as { members?: unknown } | null;
+        const uri = String(entry.uri ?? "");
+        const contentCid = cidFromUri(uri) ?? storedCids.get(team) ?? null;
+        const gateway = pinsGatewayBase();
 
         return {
           team,
           track: String(entry.track ?? ""),
-          uri: String(entry.uri ?? ""),
+          uri,
           digest: hex(entry.metadata_hash),
+          contentCid,
+          fetchUrl:
+            contentCid !== null && gateway !== null
+              ? `${gateway}/${contentCid}/metadata.json`
+              : contentCid !== null
+                ? `ipfs://${contentCid}/metadata.json`
+                : null,
           members: Array.isArray(members?.members) ? members.members.map(String) : [],
           invalid: disqualified !== null,
         };
@@ -138,6 +158,39 @@ export async function entriesOf(
   );
 
   return found.filter((entry): entry is Entry => entry !== null);
+}
+
+function cidFromUri(uri: string): string | null {
+  if (!uri.startsWith("ipfs://")) {
+    return null;
+  }
+  const cid = uri.slice("ipfs://".length).split("/")[0] ?? "";
+  return cid.length > 0 ? cid : null;
+}
+
+async function contentCidsOf(contractId: string): Promise<Map<number, string>> {
+  if (db === null) {
+    return new Map();
+  }
+
+  const { data, error } = await db
+    .from("projects")
+    .select("team_id, content_cid")
+    .eq("contract_id", contractId);
+
+  if (error !== null || data === null) {
+    return new Map();
+  }
+
+  const map = new Map<number, string>();
+  for (const row of data) {
+    const team = Number(row["team_id"]);
+    const cid = row["content_cid"];
+    if (Number.isFinite(team) && typeof cid === "string" && cid.length > 0) {
+      map.set(team, cid);
+    }
+  }
+  return map;
 }
 
 /** A digest as a reader compares it, which is as text. */

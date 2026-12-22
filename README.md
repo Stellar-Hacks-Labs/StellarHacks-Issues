@@ -869,6 +869,7 @@ Deferred work is recorded rather than omitted.
 | `docs/mainnet-deployment.json` | Mainnet addresses, Wasm hashes and transaction ids once an operator has signed |
 | `docs/releases/current.json` | Release tag and Wasm hashes shown on the proof page |
 | `docs/verifier.md` | Independent verifier CLI: usage, what it reads, exit codes |
+| `docs/metadata-pinning.md` | Pluggable IPFS pinning for submission metadata and verifier fetch |
 | `docs/verifier-checks.md` | What each named verifier check proves when it passes or fails |
 | `docs/evidence-bundle.md` | How the proof page exports a self-contained evidence archive |
 | `docs/evidence-bundle-format.md` | On-disk layout and versioning of the evidence zip |
