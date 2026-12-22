@@ -165,6 +165,7 @@ pub fn sample_constitution_paying(env: &Env, prize_asset: Address) -> Constituti
             max_extensions_per_deadline: 2,
             max_total_seconds_per_deadline: 2 * DAY,
         },
+        follow_on: Vec::new(env),
     }
 }
 
@@ -270,6 +271,7 @@ pub fn canonical_constitution(env: &Env) -> Constitution {
             max_extensions_per_deadline: 2,
             max_total_seconds_per_deadline: 2 * DAY,
         },
+        follow_on: Vec::new(env),
     }
 }
 

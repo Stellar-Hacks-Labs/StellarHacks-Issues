@@ -779,6 +779,37 @@ pub fn vote_delegation_revoked(env: &Env, voter: &Address, delegate: &Address) {
     .publish(env);
 }
 
+/// A milestone decision or payment, recorded for the proof page.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MilestoneRecorded {
+    #[topic]
+    pub track: Symbol,
+    pub rank: u32,
+    pub index: u32,
+    /// 1 evidence, 2 approve, 3 reject, 4 paid, 5 expired.
+    pub kind: u32,
+    pub reason: BytesN<32>,
+}
+
+pub fn milestone_recorded(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    kind: u32,
+    reason: &BytesN<32>,
+) {
+    MilestoneRecorded {
+        track: track.clone(),
+        rank,
+        index,
+        kind,
+        reason: reason.clone(),
+    }
+    .publish(env);
+}
+
 pub fn ballot_counted(env: &Env, voter: &Address, choices: &Vec<VoteChoice>) {
     BallotCounted {
         voter: voter.clone(),

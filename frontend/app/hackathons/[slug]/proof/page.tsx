@@ -21,6 +21,7 @@ import { BundleDownload } from "./bundle-download";
 import { AppealTimeline } from "./appeal-timeline";
 import { AuditCheckpoint } from "./audit-checkpoint";
 import { delegationsOf } from "../../../../lib/delegations";
+import { kindOf, milestoneDecisionsOf } from "../../../../lib/milestones";
 
 /**
  * The whole receipt, on one page.
@@ -54,13 +55,14 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
   const contract = hackathon.contract_id;
   const tracks = await tracksOf(contract);
 
-  const [entries, cards, results, roots, hackers, delegations] = await Promise.all([
+  const [entries, cards, results, roots, hackers, delegations, milestones] = await Promise.all([
     entriesOf(contract, false),
     cardsOf(contract),
     resultsOf(contract, tracks),
     rootsOf(contract),
     countHackers(contract),
     delegationsOf(contract),
+    milestoneDecisionsOf(contract),
   ]);
 
   const rules = hackathon.rules;
@@ -287,6 +289,24 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                   : "The vote has not closed yet."
               }
             />
+          </Section>
+
+          <Section title="Milestone decisions">
+            {milestones.length === 0 ? (
+              <Empty>No milestone has been recorded yet.</Empty>
+            ) : (
+              <ol className="grid gap-3">
+                {milestones.map((decision, index) => (
+                  <li key={`${decision.track}-${decision.rank}-${decision.index}-${index}`}>
+                    <p>
+                      {titleOf(decision.track)} · place {decision.rank} · milestone{" "}
+                      {decision.index + 1} · {kindOf(decision.kind)}
+                    </p>
+                    {decision.reason.length > 0 && <Chain>{decision.reason}</Chain>}
+                  </li>
+                ))}
+              </ol>
+            )}
           </Section>
 
           <Section title="The result">

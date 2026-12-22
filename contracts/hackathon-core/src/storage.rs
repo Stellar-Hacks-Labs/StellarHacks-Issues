@@ -147,6 +147,55 @@ pub enum DataKey {
     /// Every delegation still in force, so a reader can list them without
     /// knowing the electorate in advance.
     DelegationLog,
+    /// The running state of one milestone.
+    Milestone(Symbol, u32, u32),
+    /// One judge's approval of one milestone.
+    MilestoneJudge(Symbol, u32, u32, Address),
+    /// One member's share of one milestone, keyed by track, rank, index and member.
+    MilestoneShare(Symbol, u32, u32, Address),
+    /// Decisions recorded for the proof page, in order.
+    MilestoneLog,
+}
+
+/// Everything about one milestone that is not a per-judge or per-member flag.
+//
+// Kept in one entry because the contract spec caps a union at fifty cases, and
+// a key per flag would push `DataKey` past that cap.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MilestoneState {
+    pub evidence: Option<BytesN<32>>,
+    pub organizer: bool,
+    pub approvals: u32,
+    pub closed: bool,
+    pub rejected: bool,
+    pub share_count: u32,
+    pub paid: i128,
+}
+
+fn empty_milestone() -> MilestoneState {
+    MilestoneState {
+        evidence: None,
+        organizer: false,
+        approvals: 0,
+        closed: false,
+        rejected: false,
+        share_count: 0,
+        paid: 0,
+    }
+}
+
+fn load_milestone(env: &Env, track: &Symbol, rank: u32, index: u32) -> MilestoneState {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Milestone(track.clone(), rank, index))
+        .unwrap_or_else(empty_milestone)
+}
+
+fn save_milestone(env: &Env, track: &Symbol, rank: u32, index: u32, state: &MilestoneState) {
+    let key = DataKey::Milestone(track.clone(), rank, index);
+    env.storage().persistent().set(&key, state);
+    touch_entry(env, &key);
 }
 
 /// Pushes the instance entry's lifetime out. Called on every write, so an
@@ -896,6 +945,144 @@ pub fn load_delegation_log(env: &Env) -> Vec<(Address, Address)> {
 
 pub fn save_delegation_log(env: &Env, log: &Vec<(Address, Address)>) {
     env.storage().instance().set(&DataKey::DelegationLog, log);
+    touch(env);
+}
+
+pub fn save_milestone_evidence(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    hash: &BytesN<32>,
+) {
+    let mut state = load_milestone(env, track, rank, index);
+    state.evidence = Some(hash.clone());
+    save_milestone(env, track, rank, index, &state);
+}
+
+pub fn milestone_evidence(env: &Env, track: &Symbol, rank: u32, index: u32) -> Option<BytesN<32>> {
+    load_milestone(env, track, rank, index).evidence
+}
+
+pub fn mark_milestone_organizer(env: &Env, track: &Symbol, rank: u32, index: u32) {
+    let mut state = load_milestone(env, track, rank, index);
+    state.organizer = true;
+    save_milestone(env, track, rank, index, &state);
+}
+
+pub fn milestone_organizer_approved(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
+    load_milestone(env, track, rank, index).organizer
+}
+
+pub fn has_milestone_judge(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    judge: &Address,
+) -> bool {
+    env.storage().persistent().has(&DataKey::MilestoneJudge(
+        track.clone(),
+        rank,
+        index,
+        judge.clone(),
+    ))
+}
+
+pub fn save_milestone_judge(env: &Env, track: &Symbol, rank: u32, index: u32, judge: &Address) {
+    let key = DataKey::MilestoneJudge(track.clone(), rank, index, judge.clone());
+    env.storage().persistent().set(&key, &true);
+    touch_entry(env, &key);
+}
+
+pub fn milestone_approvals(env: &Env, track: &Symbol, rank: u32, index: u32) -> u32 {
+    load_milestone(env, track, rank, index).approvals
+}
+
+pub fn add_milestone_approval(env: &Env, track: &Symbol, rank: u32, index: u32) -> u32 {
+    let mut state = load_milestone(env, track, rank, index);
+    state.approvals += 1;
+    save_milestone(env, track, rank, index, &state);
+    state.approvals
+}
+
+pub fn mark_milestone_rejected(env: &Env, track: &Symbol, rank: u32, index: u32) {
+    let mut state = load_milestone(env, track, rank, index);
+    state.rejected = true;
+    save_milestone(env, track, rank, index, &state);
+}
+
+pub fn milestone_rejected(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
+    load_milestone(env, track, rank, index).rejected
+}
+
+pub fn milestone_share_paid(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    member: &Address,
+) -> bool {
+    env.storage().persistent().has(&DataKey::MilestoneShare(
+        track.clone(),
+        rank,
+        index,
+        member.clone(),
+    ))
+}
+
+pub fn pay_milestone_share(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    member: &Address,
+    amount: i128,
+) -> u32 {
+    let key = DataKey::MilestoneShare(track.clone(), rank, index, member.clone());
+    env.storage().persistent().set(&key, &true);
+    touch_entry(env, &key);
+
+    let mut state = load_milestone(env, track, rank, index);
+    state.share_count += 1;
+    state.paid += amount;
+    save_milestone(env, track, rank, index, &state);
+
+    state.share_count
+}
+
+pub fn milestone_paid(env: &Env, track: &Symbol, rank: u32, index: u32) -> i128 {
+    load_milestone(env, track, rank, index).paid
+}
+
+pub fn milestone_closed(env: &Env, track: &Symbol, rank: u32, index: u32) -> bool {
+    load_milestone(env, track, rank, index).closed
+}
+
+pub fn close_milestone(env: &Env, track: &Symbol, rank: u32, index: u32) {
+    let mut state = load_milestone(env, track, rank, index);
+    state.closed = true;
+    save_milestone(env, track, rank, index, &state);
+}
+
+pub fn load_milestone_log(env: &Env) -> Vec<(Symbol, u32, u32, u32, BytesN<32>)> {
+    env.storage()
+        .instance()
+        .get(&DataKey::MilestoneLog)
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+pub fn push_milestone_log(
+    env: &Env,
+    track: &Symbol,
+    rank: u32,
+    index: u32,
+    kind: u32,
+    reason: &BytesN<32>,
+) {
+    let mut log = load_milestone_log(env);
+    log.push_back((track.clone(), rank, index, kind, reason.clone()));
+    env.storage().instance().set(&DataKey::MilestoneLog, &log);
     touch(env);
 }
 

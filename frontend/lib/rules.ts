@@ -62,15 +62,16 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
 /**
  * The constitution shape this build understands.
  *
- * It is nine because the vote method is now a frozen field. A hackathon
- * created before that has no method, and a build that assumed ranked
- * preferences would mis-tally a points ballot. The number is here rather
+ * It is ten because a prize position can now be split into an immediate
+ * payment and later milestones. A hackathon created before that has no
+ * follow-on table, and a build that assumed one would hash a different
+ * document from the one that was locked. The number is here rather
  * than imported from the contract because nothing on this side can import
  * Rust; it has to match `CONSTITUTION_VERSION` in
  * `contracts/hackathon-core/src/constitution/document.rs`, and the fixtures
  * both languages read are what catch it when it does not.
  */
-export const CONSTITUTION_VERSION = 9;
+export const CONSTITUTION_VERSION = 10;
 
 export interface Rules {
   /**
@@ -161,6 +162,17 @@ export interface Rules {
    * default.
    */
   extensions: { times: number; seconds: number };
+  /**
+   * Prize positions held back in part until a milestone is approved.
+   *
+   * Empty when the rules pay every position in full at settlement.
+   */
+  followOn: {
+    track: string;
+    rank: number;
+    immediate: bigint;
+    milestones: { amount: bigint; deadline: number; judgeApprovals: number }[];
+  }[];
   /**
    * Seconds between the ranking and the first payment, or zero for none.
    *
@@ -360,6 +372,7 @@ function shape(raw: Record<string, unknown>): Rules {
     maxChoices: Number(vote["max_choices"] ?? 0),
     voteMethod: voteMethodOf(vote["method"]),
     extensions: extensionsOf(raw["extensions"]),
+    followOn: followOnOf(raw["follow_on"]),
     settlementDelay: delayOf(discretion["settlement"]),
     sponsorship: sponsorshipOf(raw["sponsorship"]),
     platformFeeBps: Number(field(raw["platform_fee"], "bps") ?? 0),
@@ -494,6 +507,32 @@ function extensionsOf(raw: unknown): { times: number; seconds: number } {
     times: Number(held["max_extensions_per_deadline"] ?? 0),
     seconds: Number(held["max_total_seconds_per_deadline"] ?? 0),
   };
+}
+
+function followOnOf(raw: unknown): Rules["followOn"] {
+  return list(raw).flatMap((entry) => {
+    const plan = (entry ?? {}) as Record<string, unknown>;
+    const track = plan["track"];
+    if (typeof track !== "string") {
+      return [];
+    }
+
+    return [
+      {
+        track,
+        rank: Number(plan["rank"] ?? 0),
+        immediate: BigInt(String(plan["immediate"] ?? 0)),
+        milestones: list(plan["milestones"]).map((item) => {
+          const milestone = (item ?? {}) as Record<string, unknown>;
+          return {
+            amount: BigInt(String(milestone["amount"] ?? 0)),
+            deadline: Number(milestone["deadline"] ?? 0),
+            judgeApprovals: Number(milestone["judge_approvals"] ?? 0),
+          };
+        }),
+      },
+    ];
+  });
 }
 
 function delayOf(settlement: unknown): number {

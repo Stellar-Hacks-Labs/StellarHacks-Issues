@@ -732,6 +732,34 @@ impl HackathonCore {
         Ok(Self::base_of(env, track, rank)? + storage::load_bonus(env, track, rank))
     }
 
+    /// What settlement pays immediately: the frozen immediate slice, plus any
+    /// sponsor bonus. Without a follow-on plan this is the whole position.
+    fn immediate_of(env: &Env, track: &Symbol, rank: u32) -> Result<i128, Error> {
+        let full = Self::worth_of(env, track, rank)?;
+        let constitution = storage::load_constitution(env)?;
+        for plan in constitution.follow_on.iter() {
+            if plan.track == *track && plan.rank == rank {
+                let bonus = full - Self::base_of(env, track, rank)?;
+                return Ok(plan.immediate + bonus);
+            }
+        }
+        Ok(full)
+    }
+
+    fn follow_on_plan(
+        env: &Env,
+        track: &Symbol,
+        rank: u32,
+    ) -> Result<Option<crate::constitution::FollowOnPlan>, Error> {
+        let constitution = storage::load_constitution(env)?;
+        for plan in constitution.follow_on.iter() {
+            if plan.track == *track && plan.rank == rank {
+                return Ok(Some(plan));
+            }
+        }
+        Ok(None)
+    }
+
     /// What a position started at, before anybody added to it.
     fn base_of(env: &Env, track: &Symbol, rank: u32) -> Result<i128, Error> {
         Self::tiers_of(env, track)?
@@ -2281,7 +2309,7 @@ impl HackathonCore {
         sponsored position pays the frozen amount plus what was added to it,
         and reading the tier alone here would leave the difference in a vault
         that nothing else can reach. */
-        let worth = Self::worth_of(env, track, rank)?;
+        let worth = Self::immediate_of(env, track, rank)?;
 
         let placement = storage::load_ranking(env, track)?
             .iter()
@@ -2487,6 +2515,9 @@ impl HackathonCore {
         let mut owed = 0i128;
         for tier in Self::payable_positions(env, &constitution).iter() {
             if storage::is_paid(env, &tier.track, tier.rank) {
+                owed = owed
+                    .checked_add(Self::open_milestone_total(env, &tier.track, tier.rank)?)
+                    .ok_or(Error::ConstitutionInvalid)?;
                 continue;
             }
             owed = owed
@@ -2564,6 +2595,7 @@ impl HackathonCore {
         }
 
         storage::mark_paid(&env, &track, rank);
+        Self::close_follow_on(&env, &track, rank)?;
 
         let back_to = Self::refund_target(&env, &track)?;
         VaultClient::new(&env, &storage::load_vault(&env)?).pay(&back_to, &tier);
@@ -2653,6 +2685,9 @@ impl HackathonCore {
         let constitution = storage::load_constitution(&env)?;
         for tier in Self::payable_positions(&env, &constitution).iter() {
             if !storage::is_paid(&env, &tier.track, tier.rank) {
+                return Err(Error::SettlementIncomplete);
+            }
+            if Self::open_milestone_total(&env, &tier.track, tier.rank)? > 0 {
                 return Err(Error::SettlementIncomplete);
             }
         }
@@ -2789,6 +2824,7 @@ impl HackathonCore {
                 }
 
                 storage::mark_paid(&env, &track, tier.rank);
+                Self::close_follow_on(&env, &track, tier.rank)?;
                 vault.pay(&organizer, &tier.amount);
                 returned += tier.amount;
             }
@@ -3183,6 +3219,297 @@ impl HackathonCore {
         }
 
         units
+    }
+
+    fn open_milestone_total(env: &Env, track: &Symbol, rank: u32) -> Result<i128, Error> {
+        let Some(plan) = Self::follow_on_plan(env, track, rank)? else {
+            return Ok(0);
+        };
+
+        let mut total = 0i128;
+        for (index, milestone) in plan.milestones.iter().enumerate() {
+            if !storage::milestone_closed(env, track, rank, index as u32) {
+                total = total
+                    .checked_add(milestone.amount)
+                    .ok_or(Error::ConstitutionInvalid)?;
+            }
+        }
+        Ok(total)
+    }
+
+    fn milestone_spec(
+        env: &Env,
+        track: &Symbol,
+        rank: u32,
+        index: u32,
+    ) -> Result<crate::constitution::MilestoneSpec, Error> {
+        let plan = Self::follow_on_plan(env, track, rank)?.ok_or(Error::NotFound)?;
+        plan.milestones.get(index).ok_or(Error::NotFound)
+    }
+
+    /// Closes every milestone on a position whose whole amount has already left.
+    fn close_follow_on(env: &Env, track: &Symbol, rank: u32) -> Result<(), Error> {
+        let Some(plan) = Self::follow_on_plan(env, track, rank)? else {
+            return Ok(());
+        };
+
+        for index in 0..plan.milestones.len() {
+            if !storage::milestone_closed(env, track, rank, index) {
+                storage::close_milestone(env, track, rank, index);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn winning_team(env: &Env, track: &Symbol, rank: u32) -> Result<crate::roster::Team, Error> {
+        let placement = storage::load_ranking(env, track)?
+            .iter()
+            .find(|placement| placement.rank == rank)
+            .ok_or(Error::ResultsNotFinalized)?;
+        storage::load_team(env, placement.team)
+    }
+
+    /// Records the evidence hash a winner submits for one milestone.
+    pub fn submit_milestone_evidence(
+        env: Env,
+        who: Address,
+        track: Symbol,
+        rank: u32,
+        index: u32,
+        evidence: BytesN<32>,
+    ) -> Result<(), Error> {
+        who.require_auth();
+        let state = storage::load_state(&env)?;
+        if state.phase != Phase::Settlement {
+            return Err(Error::WrongPhase);
+        }
+        let _ = Self::milestone_spec(&env, &track, rank, index)?;
+        let team = Self::winning_team(&env, &track, rank)?;
+        if !team.has_member(&who) {
+            return Err(Error::NotTeamMember);
+        }
+        if storage::milestone_closed(&env, &track, rank, index) {
+            return Err(Error::PrizeAlreadyPaid);
+        }
+
+        storage::save_milestone_evidence(&env, &track, rank, index, &evidence);
+        storage::push_milestone_log(&env, &track, rank, index, 1, &evidence);
+        events::milestone_recorded(&env, &track, rank, index, 1, &evidence);
+        Ok(())
+    }
+
+    /// Approves one milestone. The organizer and the frozen number of judges
+    /// all have to sign before it can be paid.
+    pub fn approve_milestone(
+        env: Env,
+        who: Address,
+        track: Symbol,
+        rank: u32,
+        index: u32,
+        reason: BytesN<32>,
+    ) -> Result<(), Error> {
+        who.require_auth();
+        if storage::load_state(&env)?.phase != Phase::Settlement {
+            return Err(Error::WrongPhase);
+        }
+        let spec = Self::milestone_spec(&env, &track, rank, index)?;
+        if env.ledger().timestamp() > spec.deadline {
+            return Err(Error::DeadlinePassed);
+        }
+        if storage::milestone_closed(&env, &track, rank, index) {
+            return Err(Error::PrizeAlreadyPaid);
+        }
+        if storage::milestone_rejected(&env, &track, rank, index) {
+            return Err(Error::NotAuthorized);
+        }
+        if storage::milestone_evidence(&env, &track, rank, index).is_none() {
+            return Err(Error::NotFound);
+        }
+
+        let organizers = storage::load_organizing_team(&env)?;
+        if who == organizers.organizer {
+            if storage::milestone_organizer_approved(&env, &track, rank, index) {
+                return Err(Error::AlreadySigned);
+            }
+            storage::mark_milestone_organizer(&env, &track, rank, index);
+        } else if storage::load_constitution(&env)?
+            .judges
+            .iter()
+            .any(|assignment| assignment.judge == who)
+        {
+            if storage::has_milestone_judge(&env, &track, rank, index, &who) {
+                return Err(Error::AlreadySigned);
+            }
+            storage::save_milestone_judge(&env, &track, rank, index, &who);
+            storage::add_milestone_approval(&env, &track, rank, index);
+        } else {
+            return Err(Error::NotAuthorized);
+        }
+
+        storage::push_milestone_log(&env, &track, rank, index, 2, &reason);
+        events::milestone_recorded(&env, &track, rank, index, 2, &reason);
+        Ok(())
+    }
+
+    /// Rejects one milestone. The amount stays frozen until the deadline, then
+    /// `expire_milestone` routes it.
+    pub fn reject_milestone(
+        env: Env,
+        who: Address,
+        track: Symbol,
+        rank: u32,
+        index: u32,
+        reason: BytesN<32>,
+    ) -> Result<(), Error> {
+        who.require_auth();
+        if storage::load_state(&env)?.phase != Phase::Settlement {
+            return Err(Error::WrongPhase);
+        }
+        let _ = Self::milestone_spec(&env, &track, rank, index)?;
+        if storage::milestone_closed(&env, &track, rank, index) {
+            return Err(Error::PrizeAlreadyPaid);
+        }
+
+        let organizers = storage::load_organizing_team(&env)?;
+        let judge = storage::load_constitution(&env)?
+            .judges
+            .iter()
+            .any(|assignment| assignment.judge == who);
+        if who != organizers.organizer && !judge {
+            return Err(Error::NotAuthorized);
+        }
+
+        storage::mark_milestone_rejected(&env, &track, rank, index);
+        storage::push_milestone_log(&env, &track, rank, index, 3, &reason);
+        events::milestone_recorded(&env, &track, rank, index, 3, &reason);
+        Ok(())
+    }
+
+    /// Pays an approved milestone to the winning team, never more than the
+    /// amount frozen at the lock.
+    pub fn pay_milestone(
+        env: Env,
+        track: Symbol,
+        rank: u32,
+        index: u32,
+        member: Address,
+    ) -> Result<i128, Error> {
+        let state = storage::load_state(&env)?;
+        if state.phase != Phase::Settlement {
+            return Err(Error::WrongPhase);
+        }
+        if state.settlement_paused {
+            return Err(Error::SettlementPaused);
+        }
+        let spec = Self::milestone_spec(&env, &track, rank, index)?;
+        if storage::milestone_closed(&env, &track, rank, index) {
+            return Err(Error::PrizeAlreadyPaid);
+        }
+        if storage::milestone_rejected(&env, &track, rank, index) {
+            return Err(Error::NotAuthorized);
+        }
+        if env.ledger().timestamp() > spec.deadline {
+            return Err(Error::DeadlinePassed);
+        }
+        if !storage::milestone_organizer_approved(&env, &track, rank, index)
+            || storage::milestone_approvals(&env, &track, rank, index) < spec.judge_approvals
+        {
+            return Err(Error::JudgeApprovalThresholdNotMet);
+        }
+
+        let team = Self::winning_team(&env, &track, rank)?;
+        let share = team
+            .share_of(spec.amount, &member)
+            .ok_or(Error::NotTeamMember)?;
+        if storage::milestone_share_paid(&env, &track, rank, index, &member) {
+            return Err(Error::PrizeAlreadyPaid);
+        }
+
+        let paid = storage::milestone_paid(&env, &track, rank, index);
+        let next = paid.checked_add(share).ok_or(Error::ConstitutionInvalid)?;
+        if next > spec.amount {
+            return Err(Error::ConstitutionInvalid);
+        }
+
+        // One call pays one member, and the running total cannot pass the
+        // amount frozen at the lock. The milestone closes once every member
+        // has been paid.
+        if share > 0 {
+            let vault = storage::load_vault(&env)?;
+            VaultClient::new(&env, &vault).pay(&member, &share);
+        }
+
+        let settled = storage::pay_milestone_share(&env, &track, rank, index, &member, share);
+        if settled == team.size() {
+            storage::close_milestone(&env, &track, rank, index);
+        }
+
+        storage::push_milestone_log(
+            &env,
+            &track,
+            rank,
+            index,
+            4,
+            &BytesN::from_array(&env, &[0u8; 32]),
+        );
+        events::milestone_recorded(
+            &env,
+            &track,
+            rank,
+            index,
+            4,
+            &BytesN::from_array(&env, &[0u8; 32]),
+        );
+        Ok(share)
+    }
+
+    /// Routes an expired unpaid milestone along the unclaimed refund route.
+    pub fn expire_milestone(env: Env, track: Symbol, rank: u32, index: u32) -> Result<i128, Error> {
+        if storage::load_state(&env)?.phase != Phase::Settlement {
+            return Err(Error::WrongPhase);
+        }
+        let spec = Self::milestone_spec(&env, &track, rank, index)?;
+        if storage::milestone_closed(&env, &track, rank, index) {
+            return Err(Error::PrizeAlreadyPaid);
+        }
+        if env.ledger().timestamp() <= spec.deadline {
+            return Err(Error::DeadlineNotReached);
+        }
+
+        let paid = storage::milestone_paid(&env, &track, rank, index);
+        let remainder = spec
+            .amount
+            .checked_sub(paid)
+            .ok_or(Error::ConstitutionInvalid)?;
+        let back_to = Self::refund_target(&env, &track)?;
+        if remainder > 0 {
+            let vault = storage::load_vault(&env)?;
+            VaultClient::new(&env, &vault).pay(&back_to, &remainder);
+        }
+        storage::close_milestone(&env, &track, rank, index);
+        storage::push_milestone_log(
+            &env,
+            &track,
+            rank,
+            index,
+            5,
+            &BytesN::from_array(&env, &[0u8; 32]),
+        );
+        events::milestone_recorded(
+            &env,
+            &track,
+            rank,
+            index,
+            5,
+            &BytesN::from_array(&env, &[0u8; 32]),
+        );
+        Ok(remainder)
+    }
+
+    /// Every milestone decision recorded so far.
+    pub fn milestone_decisions(env: Env) -> Vec<(Symbol, u32, u32, u32, BytesN<32>)> {
+        storage::load_milestone_log(&env)
     }
 
     /// Whether this person may cast a community ballot.
