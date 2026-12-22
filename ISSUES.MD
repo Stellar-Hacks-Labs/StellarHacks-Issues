@@ -48,3 +48,8 @@ Append-only log of issues worked in this fork.
 
 - Branch: `feat/ipfs-metadata-pin`
 - Pluggable pinning backends; pin canonical metadata JSON + assets on submit freeze; record CID with hash; verifier `submission.hash.<team>`; proof page independent fetch URL; testnet backfill script.
+
+## #62 — Identity: GitHub account verification for submissions
+
+- Branch: `feat/github-verification`
+- Optional GitHub OAuth link on profiles (`github_links`); submission ownership check against repo owner/collaborators; badge by default; constitution `require_verified_repository` gate; freeze-time re-check hashed into `SubmissionMetadata.repository_verified`.

@@ -134,6 +134,7 @@ export function Wizard({
     liveUrl: "optional",
     pitchDeck: "optional",
     deployedContract: "optional",
+    requireVerifiedRepository: false,
   });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Sent | null>(null);
@@ -1372,6 +1373,31 @@ export function Wizard({
                 rule={requires.deployedContract}
                 onChange={(next) => setRequires({ ...requires, deployedContract: next })}
               />
+
+              <label className="mt-3 flex items-start gap-3 rounded-[0.75rem] border border-rule px-4 py-3">
+                <input
+                  type="checkbox"
+                  checked={requires.requireVerifiedRepository}
+                  onChange={(event) =>
+                    setRequires({
+                      ...requires,
+                      requireVerifiedRepository: event.target.checked,
+                    })
+                  }
+                  className="mt-1 size-4 accent-ink"
+                />
+                <span className="grid gap-1">
+                  <span className="text-[1rem] font-medium text-ink">
+                    Require a verified GitHub repository
+                  </span>
+                  <span className="text-[0.875rem] leading-relaxed text-ink-soft">
+                    Off by default: submissions still show a verification badge.
+                    Turn this on to refuse entries whose repository is not owned
+                    or collaborated on by a team member with a linked GitHub
+                    account.
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 

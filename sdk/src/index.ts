@@ -72,6 +72,16 @@ export {
 } from "./results.js";
 export { validateSubmission, type SubmissionProblem } from "./submission.js";
 export {
+  repositoryOf,
+  verifyRepositoryControl,
+  freezeRepositoryVerification,
+  githubAsk,
+  type RepositoryRef,
+  type GitHubAsk,
+  type VerificationStanding,
+  type VerificationResult,
+} from "./github-verification.js";
+export {
   labelSurplus,
   surplusDestination,
   type SurplusRoute,

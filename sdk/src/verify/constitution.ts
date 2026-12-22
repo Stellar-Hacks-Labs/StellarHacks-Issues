@@ -56,8 +56,19 @@ export function reviveConstitution(raw: unknown): Constitution {
   body["registration"] = asEnum(body["registration"], RegistrationPolicy);
 
   const requirements = body["submission_requirements"] as Record<string, unknown>;
-  for (const key of Object.keys(requirements)) {
+  for (const key of [
+    "repository",
+    "demo_video",
+    "live_url",
+    "pitch_deck",
+    "deployed_contract",
+  ]) {
     requirements[key] = asEnum(requirements[key], FieldRule);
+  }
+  /* Added in version nine. An older fixture or snapshot that never carried the
+     gate is read as off, which is what those events actually ran with. */
+  if (typeof requirements["require_verified_repository"] !== "boolean") {
+    requirements["require_verified_repository"] = false;
   }
 
   const tiers = body["prize_tiers"] as Record<string, unknown>[];
@@ -67,6 +78,11 @@ export function reviveConstitution(raw: unknown): Constitution {
 
   const sponsorship = body["sponsorship"] as Record<string, unknown>;
   sponsorship["min_bounty"] = asBigInt(sponsorship["min_bounty"]);
+  /* Added in version seven. An older snapshot without a surplus route is read
+     as pro rata, the documented default once the field existed. */
+  if (sponsorship["surplus"] === undefined || sponsorship["surplus"] === null) {
+    sponsorship["surplus"] = { tag: "ProRata", values: undefined };
+  }
 
   const schedule = body["schedule"] as Record<string, unknown>;
   for (const key of Object.keys(schedule)) {

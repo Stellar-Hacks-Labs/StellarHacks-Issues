@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { AvatarPicker } from "./avatar-picker";
+import { GithubLinkCard } from "./github-link";
 import { Prizes } from "./prizes";
 import { PasskeyWallet } from "./passkey-wallet";
 import { WalletLink } from "./wallet-link";
@@ -37,9 +38,14 @@ import { NotificationPreferences } from "./notification-preferences";
 /** Read fresh. A page that shows a stale session is showing somebody else's. */
 export const dynamic = "force-dynamic";
 
-export default async function Account() {
+export default async function Account({
+  searchParams,
+}: {
+  searchParams: Promise<{ github_link?: string }>;
+}) {
   const user = await currentUser();
   const pushKey = process.env.WEB_PUSH_PUBLIC_KEY;
+  const params = await searchParams;
 
   /* One door, and it is `/login`. This page used to draw its own sign in form,
      which meant two surfaces could disagree about what signing in looks like
@@ -121,6 +127,10 @@ export default async function Account() {
               <PasskeyWallet signedIn />
               <WalletLink />
             </div>
+          </Block>
+
+          <Block title="GitHub">
+            <GithubLinkCard autoConfirm={params.github_link === "1"} />
           </Block>
 
           {/* Under the wallet, because it is the wallet's contents. A person

@@ -268,6 +268,18 @@
                     },
                     {
                       "key": {
+                        "symbol": "missing_judge_fallback"
+                      },
+                      "val": {
+                        "vec": [
+                          {
+                            "symbol": "Exclude"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "key": {
                         "symbol": "platform_fee"
                       },
                       "val": {
@@ -571,6 +583,14 @@
                             "val": {
                               "u32": 2
                             }
+                          },
+                          {
+                            "key": {
+                              "symbol": "require_verified_repository"
+                            },
+                            "val": {
+                              "bool": false
+                            }
                           }
                         ]
                       }
@@ -775,7 +795,7 @@
                         "symbol": "version"
                       },
                       "val": {
-                        "u32": 7
+                        "u32": 9
                       }
                     },
                     {
@@ -1843,6 +1863,14 @@
                         "val": {
                           "u32": 1
                         }
+                      },
+                      {
+                        "key": {
+                          "symbol": "under_fallback"
+                        },
+                        "val": {
+                          "bool": false
+                        }
                       }
                     ]
                   },
@@ -1894,6 +1922,14 @@
                         },
                         "val": {
                           "u32": 2
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "under_fallback"
+                        },
+                        "val": {
+                          "bool": false
                         }
                       }
                     ]
@@ -3014,6 +3050,18 @@
                           },
                           {
                             "key": {
+                              "symbol": "missing_judge_fallback"
+                            },
+                            "val": {
+                              "vec": [
+                                {
+                                  "symbol": "Exclude"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "key": {
                               "symbol": "platform_fee"
                             },
                             "val": {
@@ -3317,6 +3365,14 @@
                                   "val": {
                                     "u32": 2
                                   }
+                                },
+                                {
+                                  "key": {
+                                    "symbol": "require_verified_repository"
+                                  },
+                                  "val": {
+                                    "bool": false
+                                  }
                                 }
                               ]
                             }
@@ -3521,7 +3577,7 @@
                               "symbol": "version"
                             },
                             "val": {
-                              "u32": 7
+                              "u32": 9
                             }
                           },
                           {
@@ -3585,7 +3641,7 @@
                         ]
                       },
                       "val": {
-                        "bytes": "1047bf66fb2c9c388b7d73d4831ec986a2b4fd51d383a760f24f78a455bbadea"
+                        "bytes": "77f1b4d73abfabbf75f3f00b6c656d1194baefcfd5fb5e91894761f40d7ad7d1"
                       }
                     },
                     {

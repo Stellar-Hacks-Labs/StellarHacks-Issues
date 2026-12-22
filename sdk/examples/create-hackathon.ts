@@ -94,6 +94,7 @@ const constitution: Constitution = {
     live_url: 1,
     pitch_deck: 0,
     deployed_contract: 0,
+    require_verified_repository: false,
   },
   /* Reviewed, which is what an example should show: the open policy needs no
      explanation and the queue is the part somebody has to plan for. */
