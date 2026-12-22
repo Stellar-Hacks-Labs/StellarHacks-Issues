@@ -863,6 +863,7 @@ Deferred work is recorded rather than omitted.
 | `docs/decisions.md` | Decision log recording each departure from the requirements document with its rationale. Where the two conflict, this document governs |
 | `docs/deployments.md` | Addresses, wasm hashes, the reference instance, and defects identified on the live network |
 | `docs/verifier.md` | Independent verifier CLI: usage, what it reads, exit codes |
+| `docs/metadata-pinning.md` | Pluggable IPFS pinning for submission metadata and verifier fetch |
 | `docs/verifier-checks.md` | What each named verifier check proves when it passes or fails |
 | `docs/evidence-bundle.md` | How the proof page exports a self-contained evidence archive |
 | `docs/evidence-bundle-format.md` | On-disk layout and versioning of the evidence zip |

@@ -40,8 +40,12 @@ same idea; the CLI is the packaged entry point.
 | `score_root` / `ballot_root` | Compare against roots rebuilt from disclosures |
 | Disclosed scorecards and ballots | Leaves for Merkle roots and ballot tallies |
 | Submissions, tallies, vote weights | Inputs to `rankTrack` |
+| Submission URI + IPFS gateway | Recompute digests from pinned `metadata.json` |
 | `ranking` / `payable` | Published order and prize amounts |
 | Judging deadline + claimed Drand round | Tlock round check from public quicknet constants |
+
+Pass `--ipfs-gateway <base>` when checking `submission.hash.*` against a
+non-default gateway (for example the public Supabase `pins` bucket URL).
 
 Live mode simulates contract getters over RPC. When disclosures are not yet
 available on chain as a public dump, pass them with `--state` / `--events` the

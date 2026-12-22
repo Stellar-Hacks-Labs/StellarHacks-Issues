@@ -194,6 +194,33 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                     <Chain title="What the contract pinned about this project">
                       {entry.digest}
                     </Chain>
+
+                    {entry.contentCid !== null && (
+                      <>
+                        <p className="text-[0.875rem] text-ink-faint">
+                          Content CID:{" "}
+                          <span className="font-mono text-ink-soft">{entry.contentCid}</span>
+                        </p>
+                        {entry.fetchUrl !== null && (
+                          <p className="text-[0.875rem] text-ink-faint">
+                            Fetch independently:{" "}
+                            <a
+                              href={entry.fetchUrl}
+                              className="underline underline-offset-4 hover:text-ink break-all"
+                              rel="noreferrer"
+                              target="_blank"
+                            >
+                              {entry.fetchUrl}
+                            </a>
+                          </p>
+                        )}
+                        <p className="text-[0.8125rem] text-ink-faint">
+                          Hash the JSON at that URL the same way the submit form does
+                          (sorted keys, SHA-256) and compare it to the digest above. No
+                          StelHacks API is required.
+                        </p>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

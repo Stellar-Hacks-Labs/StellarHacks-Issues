@@ -67,3 +67,8 @@ export {
   QUICKNET_PERIOD,
   type TlockCheck,
 } from "./tlock.js";
+export {
+  checkSubmissionHashes,
+  type PublishedSubmission,
+  type SubmissionCheckOptions,
+} from "./submissions.js";

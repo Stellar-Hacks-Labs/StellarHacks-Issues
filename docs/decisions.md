@@ -663,6 +663,26 @@ property of one implementation rather than of two that can drift.
 
 ---
 
+## 30. Metadata hosting is IPFS-compatible pinning
+
+**Decided.** On submission freeze the canonical metadata JSON and available
+assets are pinned through a pluggable backend (Supabase `pins` bucket by
+default, or Kubo HTTP / web3.storage). The CID is recorded beside the digest
+(`projects.content_cid`) and, when pinning succeeds, written into the on-chain
+URI as `ipfs://<cid>`. The proof page links a public gateway URL. The
+independent verifier recomputes `submission.hash.<team>` from that gateway
+without calling the StelHacks API. Supabase `projects` remains the gallery
+mirror.
+
+**Why.** A digest on chain without fetchable bytes still forces readers to
+trust this site for the write-up. Pinning closes open decision 4: the content
+is content-addressed and checkable from public infrastructure.
+
+**What this is not.** Replacing Supabase for day-to-day gallery reads, or
+requiring every historical entry to revise its URI before the next reveal.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one
@@ -670,4 +690,3 @@ property of one implementation rather than of two that can drift.
 - The remaining constitution pieces: disqualification threshold, appeal window,
   settlement safety window, prize claim period, no award refund route,
   cancellation policy.
-- Metadata hosting: object storage or IPFS compatible storage.
