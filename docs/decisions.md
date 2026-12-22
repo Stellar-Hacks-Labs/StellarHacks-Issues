@@ -687,6 +687,24 @@ size. The ranked module closes that door; points hackathons stay as they were.
 `fixtures/constitution.*` moved with it. Canonical points ballots hash as
 before.
 
+## 31. Quadratic voting spends a frozen credit budget
+
+**The gap was** PRD §7.2 and issue 57: a community vote whose cost is the
+square of the votes placed.
+
+**Decided.** `VoteMethod::Quadratic` reuses `power` as the per-voter credit
+budget. A ballot names projects in the same ascending order as a points
+ballot; `weight` is the number of votes. Casting `n` votes for one project
+costs `n²` credits. The sum of those costs must not exceed the budget.
+Leftover credits are allowed, because an unused credit is not influence.
+The tally adds the votes, not the credits. Self-votes are refused, matching
+ranked preferences. The page refuses a ballot that would exceed the budget
+before it is sealed, and the contract refuses the same ballot at the reveal.
+
+**Why the version stays at nine.** The XDR layout did not move. `Quadratic`
+is a new discriminant of the method field version nine already hashes.
+Canonical points ballots still hash as before.
+
 ---
 
 ## 31. Participants without a wallet get a passkey smart account built here

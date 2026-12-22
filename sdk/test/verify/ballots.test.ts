@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { bordaPoints, checkBallotTallies, tallyBallots } from "../../src/verify/ballots.js";
+import {
+  bordaPoints,
+  checkBallotTallies,
+  quadraticCost,
+  quadraticFits,
+  tallyBallots,
+} from "../../src/verify/ballots.js";
 import { loadReference } from "./fixtures.js";
 
 describe("ballot tallies recount from disclosures", () => {
@@ -64,5 +70,29 @@ describe("ballot tallies recount from disclosures", () => {
     expect(tally.topVotes).toBe(top);
     expect(bordaPoints(1, 3)).toBe(3);
     expect(bordaPoints(3, 3)).toBe(1);
+  });
+
+  it("costs quadratic votes as their square and refuses a ballot over budget", () => {
+    expect(quadraticCost(1)).toBe(1);
+    expect(quadraticCost(3)).toBe(9);
+    expect(quadraticFits([{ weight: 3 }], 10)).toBe(true);
+    expect(quadraticFits([{ weight: 3 }, { weight: 2 }], 10)).toBe(false);
+    expect(quadraticFits([{ weight: 3 }, { weight: 1 }], 10)).toBe(true);
+  });
+
+  it("recounts quadratic ballots as the votes, not the credits", () => {
+    const tally = tallyBallots(
+      {
+        scorecards: [],
+        ballots: [
+          { voter: "G1", choices: [{ team: 1, weight: 3 }] },
+          { voter: "G2", choices: [{ team: 1, weight: 1 }, { team: 2, weight: 1 }] },
+        ],
+      },
+      { vote: { method: 2, max_choices: 3, power: 10 } } as never,
+    );
+
+    expect(tally.weights).toEqual({ 1: 4, 2: 1 });
+    expect(tally.topVotes).toBe(4);
   });
 });

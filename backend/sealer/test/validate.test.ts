@@ -180,4 +180,28 @@ describe("a ballot measured against the rules it was cast under", () => {
       ),
     ).toBe(true);
   });
+
+  it("fits a quadratic ballot that stays inside the credit budget", () => {
+    expect(
+      fits(
+        [
+          { team: 1, weight: 3 },
+          { team: 2, weight: 1 },
+        ],
+        { power: 10, maxChoices: 3, method: 2 },
+      ),
+    ).toBe(true);
+  });
+
+  it("does not fit a quadratic ballot whose squared costs exceed the budget", () => {
+    expect(
+      fits(
+        [
+          { team: 1, weight: 3 },
+          { team: 2, weight: 2 },
+        ],
+        { power: 10, maxChoices: 3, method: 2 },
+      ),
+    ).toBe(false);
+  });
 });

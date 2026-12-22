@@ -54,7 +54,7 @@ export {
   type UnknownEvent,
   type RawEvent,
 } from "./events.js";
-export { bordaPoints } from "./verify/ballots.js";
+export { bordaPoints, quadraticCost, quadraticFits } from "./verify/ballots.js";
 export {
   rankTrack,
   compare,

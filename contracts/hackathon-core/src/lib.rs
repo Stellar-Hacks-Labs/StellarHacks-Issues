@@ -29,7 +29,7 @@ mod submission;
 mod test;
 mod vault;
 
-pub use ballot::{borda_points, validate_ballot, VoteChoice};
+pub use ballot::{borda_points, quadratic_cost, validate_ballot, VoteChoice};
 pub use commitments::{scorecard_commitment, Salt};
 pub use constitution::{
     admits_to_ranking, ranked_under_fallback, total_prize_amount, validate_prize_tiers,

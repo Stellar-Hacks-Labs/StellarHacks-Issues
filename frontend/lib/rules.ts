@@ -148,7 +148,8 @@ export interface Rules {
   maxChoices: number;
   /**
    * How ballots are cast. Zero is the points method every event before
-   * version nine ran; one is ranked preferences counted by Borda score.
+   * version nine ran; one is ranked preferences counted by Borda score;
+   * two is quadratic voting against a credit budget.
    */
   voteMethod: number;
   /**
@@ -614,6 +615,14 @@ function digestOf(value: unknown): string | null {
  * before the method existed, is the points ballot those events ran.
  */
 function voteMethodOf(raw: unknown): number {
+  if (raw === 2 || raw === "2" || raw === "Quadratic") {
+    return 2;
+  }
+
+  if (typeof raw === "object" && raw !== null && (raw as { tag?: string }).tag === "Quadratic") {
+    return 2;
+  }
+
   if (raw === 1 || raw === "1" || raw === "Ranked") {
     return 1;
   }

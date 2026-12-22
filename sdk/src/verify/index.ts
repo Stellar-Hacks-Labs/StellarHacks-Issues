@@ -57,6 +57,8 @@ export {
 export { loadHackathon, type LoadedHackathon, type LoadOptions } from "./rpc.js";
 export {
   bordaPoints,
+  quadraticCost,
+  quadraticFits,
   checkBallotTallies,
   tallyBallots,
   type BallotTally,
