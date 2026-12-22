@@ -2027,8 +2027,18 @@ impl HackathonCore {
             return Err(Error::VoterNotEligible);
         }
 
+        /* A voter who delegated before the snapshot has already spent their
+        ballot through the delegate. Counting a second ballot from the same
+        wallet would double the weight the snapshot froze. */
+        if storage::load_delegation(&env, &voter).is_some() {
+            return Err(Error::BallotMalformed);
+        }
+
         let constitution = storage::load_constitution(&env)?;
         validate_ballot(&choices, &constitution.vote)?;
+
+        let delegators = storage::load_delegators(&env, &voter);
+        let carries_delegated_weight = !delegators.is_empty();
 
         /* Ranked preferences refuse a self-vote. The points method still
         allows one, which is decision 25; ranked-choice is the module the
@@ -2036,7 +2046,7 @@ impl HackathonCore {
         project as first would otherwise buy the whole Borda first-place
         score. Every team the voter belongs to is checked, including when
         the rules allow more than one. */
-        if constitution.vote.ranked_preferences() {
+        if constitution.vote.ranked_preferences() || carries_delegated_weight {
             let membership = storage::load_membership(&env, &voter);
             for choice in choices.iter() {
                 if membership.iter().any(|team| team == choice.team) {
@@ -2059,7 +2069,15 @@ impl HackathonCore {
                 } else {
                     choice.weight
                 };
-                storage::add_vote_weight(&env, choice.team, weight);
+                let units = Self::delegated_units(
+                    &env,
+                    &voter,
+                    choice.team,
+                    &delegators,
+                    carries_delegated_weight,
+                );
+                let credited = weight.saturating_mul(units);
+                storage::add_vote_weight(&env, choice.team, credited);
             }
         }
 
@@ -3015,6 +3033,150 @@ impl HackathonCore {
     /// The teams one person belongs to.
     pub fn membership(env: Env, who: Address) -> Vec<u32> {
         storage::load_membership(&env, &who)
+    }
+
+    /// Hands this voter's ballot to another eligible voter.
+    //
+    // Recorded publicly and only before the community vote opens. One hop:
+    // the delegate must not themselves have delegated, and a voter who
+    // already holds somebody else's weight cannot pass that weight on.
+    pub fn delegate_vote(env: Env, voter: Address, delegate: Address) -> Result<(), Error> {
+        voter.require_auth();
+
+        let state = storage::load_state(&env)?;
+        let constitution = storage::load_constitution(&env)?;
+        if !constitution.community_vote_enabled() {
+            return Err(Error::CommunityVoteDisabled);
+        }
+        if env.ledger().timestamp() >= state.schedule.community_vote_opens_at {
+            return Err(Error::DeadlinePassed);
+        }
+        if voter == delegate {
+            return Err(Error::VoterNotEligible);
+        }
+
+        let closes_at = state.schedule.registration_closes_at;
+        if !storage::load_registration(&env, &voter)?.may_vote(closes_at)
+            || !storage::load_registration(&env, &delegate)?.may_vote(closes_at)
+        {
+            return Err(Error::VoterNotEligible);
+        }
+
+        if storage::load_delegation(&env, &delegate).is_some() {
+            return Err(Error::VoterNotEligible);
+        }
+        if !storage::load_delegators(&env, &voter).is_empty() {
+            return Err(Error::VoterNotEligible);
+        }
+
+        if let Some(previous) = storage::load_delegation(&env, &voter) {
+            Self::drop_delegator(&env, &previous, &voter);
+        }
+
+        storage::save_delegation(&env, &voter, &delegate);
+        let mut holders = storage::load_delegators(&env, &delegate);
+        holders.push_back(voter.clone());
+        storage::save_delegators(&env, &delegate, &holders);
+
+        let mut log = storage::load_delegation_log(&env);
+        let mut replaced = false;
+        for index in 0..log.len() {
+            let (from, _) = log.get(index).unwrap();
+            if from == voter {
+                log.set(index, (voter.clone(), delegate.clone()));
+                replaced = true;
+                break;
+            }
+        }
+        if !replaced {
+            log.push_back((voter.clone(), delegate.clone()));
+        }
+        storage::save_delegation_log(&env, &log);
+
+        events::vote_delegated(&env, &voter, &delegate);
+        Ok(())
+    }
+
+    /// Takes a delegation back, but only before the snapshot.
+    pub fn revoke_delegation(env: Env, voter: Address) -> Result<(), Error> {
+        voter.require_auth();
+
+        let state = storage::load_state(&env)?;
+        if env.ledger().timestamp() >= state.schedule.community_vote_opens_at {
+            return Err(Error::DeadlinePassed);
+        }
+
+        let delegate = storage::load_delegation(&env, &voter).ok_or(Error::NotFound)?;
+        storage::clear_delegation(&env, &voter);
+        Self::drop_delegator(&env, &delegate, &voter);
+
+        let mut log = storage::load_delegation_log(&env);
+        let mut kept = Vec::new(&env);
+        for entry in log.iter() {
+            if entry.0 != voter {
+                kept.push_back(entry);
+            }
+        }
+        log = kept;
+        storage::save_delegation_log(&env, &log);
+
+        events::vote_delegation_revoked(&env, &voter, &delegate);
+        Ok(())
+    }
+
+    /// Who this voter currently delegates to.
+    pub fn delegation(env: Env, voter: Address) -> Option<Address> {
+        storage::load_delegation(&env, &voter)
+    }
+
+    /// How many voters currently delegate to this address.
+    pub fn delegated_weight(env: Env, delegate: Address) -> u32 {
+        storage::load_delegators(&env, &delegate).len()
+    }
+
+    /// Every delegation still in force, as voter and delegate.
+    pub fn delegations(env: Env) -> Vec<(Address, Address)> {
+        storage::load_delegation_log(&env)
+    }
+
+    fn drop_delegator(env: &Env, delegate: &Address, voter: &Address) {
+        let holders = storage::load_delegators(env, delegate);
+        let mut kept = Vec::new(env);
+        for holder in holders.iter() {
+            if holder != *voter {
+                kept.push_back(holder);
+            }
+        }
+        storage::save_delegators(env, delegate, &kept);
+    }
+
+    /// One for the delegate, plus every delegator who is not on this team.
+    fn delegated_units(
+        env: &Env,
+        voter: &Address,
+        team: u32,
+        delegators: &Vec<Address>,
+        carries_delegated_weight: bool,
+    ) -> u32 {
+        let mut units = 1u32;
+        /* Points ballots still allow a self-vote. Only a ballot that also
+        carries somebody else's weight drops the delegate's own unit on a
+        project they belong to, and that ballot is already refused above. */
+        if carries_delegated_weight {
+            let own = storage::load_membership(env, voter);
+            if own.iter().any(|held| held == team) {
+                units = 0;
+            }
+        }
+
+        for delegator in delegators.iter() {
+            let membership = storage::load_membership(env, &delegator);
+            if !membership.iter().any(|held| held == team) {
+                units = units.saturating_add(1);
+            }
+        }
+
+        units
     }
 
     /// Whether this person may cast a community ballot.

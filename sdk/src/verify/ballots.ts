@@ -48,6 +48,61 @@ function rankedMethod(constitution?: Constitution): boolean {
   );
 }
 
+/** One public delegation: the voter and the address that casts for them. */
+export interface Delegation {
+  voter: string;
+  delegate: string;
+}
+
+/**
+ * Recount ballots, applying one-hop delegated weight.
+ *
+ * A voter who delegated is not counted from their own ballot. The delegate's
+ * ballot is multiplied by one plus every delegator who is not a member of the
+ * project being credited. Membership is public, so the weight is recomputable
+ * from the same data the proof page lists.
+ */
+export function tallyDelegatedBallots(
+  disclosures: Disclosures,
+  delegations: readonly Delegation[],
+  membership: Record<string, readonly number[]>,
+  constitution?: Constitution,
+): BallotTally {
+  const delegated = new Set(delegations.map((entry) => entry.voter));
+  const holders = new Map<string, string[]>();
+  for (const entry of delegations) {
+    const held = holders.get(entry.delegate) ?? [];
+    held.push(entry.voter);
+    holders.set(entry.delegate, held);
+  }
+
+  const weights: Record<number, number> = {};
+  const ranked = rankedMethod(constitution);
+  const maxRanks = constitution?.vote.max_choices ?? 0;
+
+  for (const ballot of disclosures.ballots) {
+    if (delegated.has(ballot.voter)) {
+      continue;
+    }
+
+    const extra = holders.get(ballot.voter) ?? [];
+    for (const choice of ballot.choices) {
+      const base = ranked ? bordaPoints(choice.weight, maxRanks) : choice.weight;
+      let units = (membership[ballot.voter] ?? []).includes(choice.team) ? 0 : 1;
+      for (const voter of extra) {
+        if (!(membership[voter] ?? []).includes(choice.team)) {
+          units += 1;
+        }
+      }
+      weights[choice.team] = (weights[choice.team] ?? 0) + base * units;
+    }
+  }
+
+  const topVotes = Object.values(weights).reduce((max, weight) => Math.max(max, weight), 0);
+
+  return { weights, topVotes };
+}
+
 export function tallyBallots(disclosures: Disclosures, constitution?: Constitution): BallotTally {
   const weights: Record<number, number> = {};
   const ranked = rankedMethod(constitution);

@@ -745,6 +745,40 @@ pub fn ballot_root_published(env: &Env, root: &BytesN<32>) {
     BallotRootPublished { root: root.clone() }.publish(env);
 }
 
+/// A voter handed their ballot to another eligible voter.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VoteDelegated {
+    #[topic]
+    pub voter: Address,
+    pub delegate: Address,
+}
+
+/// A voter took their ballot back before the snapshot.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VoteDelegationRevoked {
+    #[topic]
+    pub voter: Address,
+    pub delegate: Address,
+}
+
+pub fn vote_delegated(env: &Env, voter: &Address, delegate: &Address) {
+    VoteDelegated {
+        voter: voter.clone(),
+        delegate: delegate.clone(),
+    }
+    .publish(env);
+}
+
+pub fn vote_delegation_revoked(env: &Env, voter: &Address, delegate: &Address) {
+    VoteDelegationRevoked {
+        voter: voter.clone(),
+        delegate: delegate.clone(),
+    }
+    .publish(env);
+}
+
 pub fn ballot_counted(env: &Env, voter: &Address, choices: &Vec<VoteChoice>) {
     BallotCounted {
         voter: voter.clone(),

@@ -689,6 +689,23 @@ before.
 
 ---
 
+## 31. Delegated voting is one hop and freezes at the snapshot
+
+**The gap was** PRD §7.2 and issue 58: an eligible voter may hand their
+ballot to another eligible voter before the vote window.
+
+**Decided.** Delegation and revocation are allowed only before
+`community_vote_opens_at`. The record is public: `delegations` returns every
+pair still in force, and the events name both addresses. Chains stop at one
+hop. A cycle is the two-step form of the same refusal. A voter who delegated
+cannot also reveal a ballot. A delegate who holds delegated weight cannot
+place any of it on a project they belong to, and a delegator who belongs to
+a project does not add weight to that project. The proof page lists the
+pairs, and the SDK recounts the same weights from those pairs, the disclosed
+ballots, and public membership.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one

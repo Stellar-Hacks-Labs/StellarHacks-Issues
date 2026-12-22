@@ -6,6 +6,7 @@ import { cardsOf } from "../../../../lib/project";
 import { rulesFor } from "../../../../lib/rules";
 import { entriesOf } from "../../../../lib/submissions";
 import { Ballot } from "./ballot";
+import { DelegateForm } from "./delegate";
 
 /**
  * Where the crowd gets its say, on a page of its own.
@@ -54,6 +55,13 @@ export default async function Vote({ params }: PageProps<"/hackathons/[slug]/vot
             Back to the hackathon
           </Link>
         </p>
+
+        {rules !== null && rules.communityBps > 0 ? (
+          <DelegateForm
+            contractId={hackathon.contract_id}
+            snapshotAt={rules.schedule.communityVoteOpens}
+          />
+        ) : null}
 
         <Ballot
           contractId={hackathon.contract_id}

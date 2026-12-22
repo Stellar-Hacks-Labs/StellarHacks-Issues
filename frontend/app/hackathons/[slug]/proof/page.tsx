@@ -19,6 +19,7 @@ import { OfflineCopy } from "./offline-copy";
 import { BundleDownload } from "./bundle-download";
 import { AppealTimeline } from "./appeal-timeline";
 import { AuditCheckpoint } from "./audit-checkpoint";
+import { delegationsOf } from "../../../../lib/delegations";
 
 /**
  * The whole receipt, on one page.
@@ -52,12 +53,13 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
   const contract = hackathon.contract_id;
   const tracks = await tracksOf(contract);
 
-  const [entries, cards, results, roots, hackers] = await Promise.all([
+  const [entries, cards, results, roots, hackers, delegations] = await Promise.all([
     entriesOf(contract, false),
     cardsOf(contract),
     resultsOf(contract, tracks),
     rootsOf(contract),
     countHackers(contract),
+    delegationsOf(contract),
   ]);
 
   const rules = hackathon.rules;
@@ -205,6 +207,23 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
           </Section>
 
           <AppealTimeline contract={contract} rules={rules} />
+
+          <Section title="Delegations">
+            {delegations.length === 0 ? (
+              <Empty>No vote is currently delegated.</Empty>
+            ) : (
+              <ul className="grid gap-2">
+                {delegations.map((entry) => (
+                  <li key={entry.voter} className="text-[0.9375rem] text-ink-soft">
+                    <span className="tabular-nums">{entry.voter}</span>
+                    {" delegates to "}
+                    <span className="tabular-nums">{entry.delegate}</span>
+                    {". Delegated weight is one ballot, dropped for any project the delegator belongs to."}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
 
           <Section title="The sealed work">
             <Line

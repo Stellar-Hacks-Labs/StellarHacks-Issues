@@ -59,7 +59,9 @@ export {
   bordaPoints,
   checkBallotTallies,
   tallyBallots,
+  tallyDelegatedBallots,
   type BallotTally,
+  type Delegation,
 } from "./ballots.js";
 export {
   firstRoundAtOrAfter,
