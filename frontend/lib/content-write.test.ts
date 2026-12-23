@@ -56,6 +56,31 @@ describe("planning a write to an event's words", () => {
     });
   });
 
+  it("keeps written guidance, drops the blank parts and refuses the rest", () => {
+    const technical = { text: "Look at the tests.", anchors: [{ score: 90, example: "Runs on mainnet." }] };
+
+    expect(
+      planContent({ judging_guidance: { payments: { technical, impact: { text: " ", anchors: [] } } } }, "en"),
+    ).toMatchObject({ ok: true, patch: { judging_guidance: { payments: { technical } } } });
+
+    /* Clearing every box clears the column rather than leaving the old text hashed. */
+    expect(planContent({ judging_guidance: {} }, "en")).toMatchObject({
+      ok: true,
+      patch: { judging_guidance: null },
+    });
+
+    for (const wrong of [
+      "text",
+      { "no spaces": {} },
+      { payments: { technical: { text: "x".repeat(2001) } } },
+      { payments: { technical: { anchors: [{ score: 101, example: "x" }] } } },
+      { payments: { technical: { anchors: [{ score: 4.5, example: "x" }] } } },
+      { payments: { technical: { anchors: Array(6).fill({ score: 1, example: "x" }) } } },
+    ]) {
+      expect(planContent({ judging_guidance: wrong }, "en")).toMatchObject({ ok: false });
+    }
+  });
+
   it("turns blank rules into null and refuses oversize text", () => {
     expect(planContent({ rules: "  " }, "en")).toMatchObject({ ok: true, patch: { rules: null } });
     expect(planContent({ rules: "x".repeat(20_001) }, "en")).toMatchObject({ ok: false });

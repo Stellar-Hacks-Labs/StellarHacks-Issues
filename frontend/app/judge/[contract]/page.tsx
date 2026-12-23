@@ -1,3 +1,4 @@
+import { Calibration } from "./calibration";
 import { JudgeConsole } from "./console";
 import { nameOf } from "../../../lib/chain";
 
@@ -33,6 +34,7 @@ export default async function Judge({ params }: PageProps<"/judge/[contract]">) 
       </div>
 
       <div className="mx-auto w-full max-w-[60rem] px-6 pb-24">
+        <Calibration contractId={contract} />
         <JudgeConsole contractId={contract} />
       </div>
     </main>

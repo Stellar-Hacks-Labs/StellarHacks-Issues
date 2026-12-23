@@ -35,6 +35,8 @@ the two suites red, and the file is what says which side moved.
 | `surplus-routes.json` | The three surplus route shapes both languages label |
 | `content-metadata.json` | An event's words in two languages, one declared authoritative |
 | `content-metadata.sha256` | The digest of the authoritative language's text alone, which is what `metadata_hash` stores. Read by the SDK and the frontend; the contract treats it as 32 opaque bytes |
+| `content-guidance.json` | The same shape, with judging guidance and example scores |
+| `content-guidance.sha256` | Its digest. An event with no guidance hashes as it did before guidance existed, which `content-metadata.sha256` still pins |
 
 Digests and encodings are hex, one value per file and nothing else, so a value
 that moves shows up as a changed line rather than as a blob. `ranking.txt` is

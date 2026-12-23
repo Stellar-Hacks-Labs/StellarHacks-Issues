@@ -1,0 +1,26 @@
+{
+  "authoritative": "tr",
+  "versions": {
+    "tr": {
+      "description": "Stellar üzerinde ödemeler geliştirin.",
+      "rules": "Takımlar en fazla beş kişiden oluşur.",
+      "tracks": { "payments": "Ödemeleri beş saniyede kapatan uygulamalar." },
+      "guidance": {
+        "tooling": {
+          "impact": { "text": "Bunu kim, ne sıklıkla kullanır?" }
+        },
+        "payments": {
+          "technical": {
+            "text": "Çalışan kod, anlatılan plandan önce gelir.\nTestlere bakın.",
+            "anchors": [
+              { "score": 90, "example": "Ana ağda çalışıyor, hata yolları test edilmiş." },
+              { "score": 40, "example": "Yalnızca mutlu yol çalışıyor." }
+            ]
+          },
+          "blank": { "text": "", "anchors": [] }
+        }
+      }
+    },
+    "en": { "description": "Build payments on Stellar." }
+  }
+}

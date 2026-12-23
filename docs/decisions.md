@@ -769,6 +769,41 @@ ballots, and public membership.
 
 ---
 
+## 36. Judges get guidance that is locked, and a practice round that is not counted
+
+**The gap was** issue 74: a rubric was a name and a weight, so two judges could
+read "technical" two ways and nobody found out until the scores were in.
+
+**Decided, on guidance.** An organizer may write what each criterion means and
+up to five example scores for it. It is part of the event's authoritative text,
+so it is hashed into `metadata_hash` with the description and the rules, and the
+contract does not change. The key is added to the hashed document only when some
+guidance was written. An event locked before this keeps its digest. Teams see
+the same guidance on the event page that judges see beside each mark. As with
+the rest of the text, an edit after the lock is not refused; the event page and
+the judging panel say that the text no longer matches.
+
+**Decided, on calibration.** Between the lock and the start of judging, the
+organizer may give the judges up to five sample projects to mark. Practice marks
+live in `calibration_rounds` and `calibration_marks`, which only the service role
+can read and nothing that ranks, seals, indexes or pays refers to.
+`frontend/tests/calibration-isolation.test.ts` reads the source and fails if
+that stops being true. A practice mark is not a scorecard: it has no leaf, no
+scorecard signature and no team.
+
+**What judges see.** The average and the typical difference for each criterion,
+and only after the round closes. A figure that moved as each judge filed would
+give that judge's mark away. At least three judges have to have marked a sample,
+and both figures are rounded to the nearest five out of a hundred, so a judge on
+a small panel cannot solve for a colleague's mark. The organizer sees the same
+figures and how many judges have marked each sample.
+
+**What this costs.** The service role can read practice marks, so this privacy is
+the operator's promise and not a cryptographic one. That is acceptable for marks
+that decide nothing, and it is why the real ones are sealed instead.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one

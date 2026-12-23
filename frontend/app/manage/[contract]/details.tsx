@@ -320,7 +320,7 @@ export function Details({
         <p className="mt-2 max-w-[40rem] text-[0.9375rem] leading-relaxed text-ink-soft">
           This event is authoritative in {LANGUAGE_NAMES[written.language]}. The
           rules lock committed to the {LANGUAGE_NAMES[written.language]} description,
-          rules and track descriptions, and that choice cannot change. Changing
+          rules, track descriptions and judging guidance, and that choice cannot change. Changing
           that text now is allowed, and the public page then says it no longer
           matches what was locked. A translation is never part of the lock, so it
           can be added or corrected at any time.
