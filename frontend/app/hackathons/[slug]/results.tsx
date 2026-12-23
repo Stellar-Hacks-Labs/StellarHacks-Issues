@@ -222,8 +222,8 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
   /*
     Every share still owed, in the order the board reads.
 
-    Per person rather than per place, because a team prize is split equally and
-    each share goes straight to its own member: nobody is handed somebody else's
+    Per person rather than per place, because a team prize is split and each
+    share goes straight to its own member: nobody is handed somebody else's
     money to pass on. That is also why this is a list and not a single call —
     the contract has no "pay everybody", and inventing one would mean a contract
     that holds a list of people to pay in the order a website decided.
@@ -376,8 +376,8 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
                 <>
                   The money goes from the vault straight to each winner's wallet,
                   at the amount their place was promised when the rules were
-                  frozen. A team prize is split equally between its members, so
-                  this is one signature per person and none of it passes through
+                  frozen. A team prize is split between its members, equally
+                  unless they all signed otherwise, so this is one signature per person and none of it passes through
                   you.
                   {!feeSettled && (
                     <> The platform fee you deposited goes out with them, last.</>

@@ -30,8 +30,10 @@ pub const CONSTITUTION_VERSION: u32 = 9;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct JudgeAssignment {
     pub judge: Address,
-    /// Identifiers of the tracks this judge scores. A judge with no track has
-    /// no reason to be authorized, so an empty list is rejected.
+    /// Identifiers of the tracks this judge scores.
+    //
+    // A judge with no track has no reason to be authorized, so an empty list is
+    // rejected.
     pub tracks: Vec<Symbol>,
 }
 

@@ -15,6 +15,7 @@ use soroban_sdk::{contractevent, Address, BytesN, Env, Symbol, Vec};
 use crate::ballot::VoteChoice;
 use crate::constitution::Deadline;
 use crate::phase::Phase;
+use crate::shares::{MemberShare, SplitProposal, TeamSplit};
 
 /// A hackathon exists and is open for configuration.
 #[contractevent]
@@ -142,6 +143,91 @@ pub fn member_joined(env: &Env, member: &Address, team: u32) {
     MemberJoined {
         member: member.clone(),
         team,
+    }
+    .publish(env);
+}
+
+/// Someone left a team, and who leads it now.
+//
+// The captain is carried because a departing captain hands the team over, and
+// a reader following events should not have to know that rule to stay right.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MemberLeft {
+    #[topic]
+    pub member: Address,
+    pub team: u32,
+    pub captain: Address,
+}
+
+pub fn member_left(env: &Env, member: &Address, team: u32, captain: &Address) {
+    MemberLeft {
+        member: member.clone(),
+        team,
+        captain: captain.clone(),
+    }
+    .publish(env);
+}
+
+/// A member put a new prize split to the rest of the team.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SplitProposed {
+    #[topic]
+    pub team: u32,
+    pub proposal: u32,
+    pub proposer: Address,
+    pub shares: Vec<MemberShare>,
+    pub expires_at: u64,
+}
+
+pub fn split_proposed(env: &Env, team: u32, proposal: &SplitProposal) {
+    SplitProposed {
+        team,
+        proposal: proposal.id,
+        proposer: proposal.proposer.clone(),
+        shares: proposal.shares.clone(),
+        expires_at: proposal.expires_at,
+    }
+    .publish(env);
+}
+
+/// One member signed it.
+//
+// The proposer's own signature is the proposal.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SplitApproved {
+    #[topic]
+    pub team: u32,
+    pub proposal: u32,
+    pub member: Address,
+}
+
+pub fn split_approved(env: &Env, team: u32, proposal: u32, member: &Address) {
+    SplitApproved {
+        team,
+        proposal,
+        member: member.clone(),
+    }
+    .publish(env);
+}
+
+/// The last signature arrived and the split is in force.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SplitAgreed {
+    #[topic]
+    pub team: u32,
+    pub proposal: u32,
+    pub shares: Vec<MemberShare>,
+}
+
+pub fn split_agreed(env: &Env, team: u32, split: &TeamSplit) {
+    SplitAgreed {
+        team,
+        proposal: split.proposal,
+        shares: split.shares.clone(),
     }
     .publish(env);
 }
@@ -442,8 +528,10 @@ pub struct CancellationApproved {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HackathonCancelled {
     pub reason: BytesN<32>,
-    /// How many judges signed. Zero when the organizer cancelled alone, which
-    /// is only possible before anybody had entered.
+    /// How many judges signed.
+    //
+    // Zero when the organizer cancelled alone, which is only possible before
+    // anybody had entered.
     pub approvals: u32,
     pub returned: i128,
 }
@@ -568,9 +656,10 @@ pub struct Sponsored {
     pub sponsor: Address,
     #[topic]
     pub track: Symbol,
-    /// The position backed, or zero when the contribution was spread over
-    /// every position in the track. No real rank is zero, so the two cases
-    /// never collide.
+    /// The position backed, or zero when the contribution was spread over every
+    /// position in the track.
+    //
+    // No real rank is zero, so the two cases never collide.
     pub rank: u32,
     /// What was added to the prize.
     pub amount: i128,

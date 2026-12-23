@@ -1,4 +1,4 @@
-import type { Projection } from "./records.js";
+import type { Projection, TeamMemberRow } from "./records.js";
 import { db } from "./supabase.js";
 
 /**
@@ -41,6 +41,19 @@ export async function apply(projection: Projection): Promise<void> {
 
     if (error !== null) {
       throw new Error(`could not write ${table}: ${error.message}`);
+    }
+  }
+}
+
+/** Takes people who left a team off the copy we keep of it. */
+export async function removeDeparted(
+  rows: readonly Pick<TeamMemberRow, "contract_id" | "team_id" | "address">[],
+): Promise<void> {
+  for (const row of rows) {
+    const { error } = await db.from("team_members").delete().match(row);
+
+    if (error !== null) {
+      throw new Error(`could not clear a departed member: ${error.message}`);
     }
   }
 }

@@ -13,8 +13,10 @@ use crate::errors::Error;
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum FieldRule {
-    /// Never asked for. The form has no box for it and nothing later reports it
-    /// as missing, because it was never wanted.
+    /// Never asked for.
+    //
+    // The form has no box for it and nothing later reports it as missing,
+    // because it was never wanted.
     Unasked = 0,
     /// Offered, and an entry without it still counts.
     Optional = 1,
@@ -124,8 +126,9 @@ pub struct SubmissionMetadata {
 pub enum SubmissionStatus {
     /// In the running.
     Valid = 0,
-    /// Ruled out during the screening round. The project keeps its page and its
-    /// reason; it is never deleted.
+    /// Ruled out during the screening round.
+    //
+    // The project keeps its page and its reason; it is never deleted.
     Invalidated = 1,
     /// Removed after the screening round, through the disqualification process.
     //

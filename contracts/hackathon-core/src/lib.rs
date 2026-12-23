@@ -21,6 +21,7 @@ mod phase;
 mod results;
 mod roster;
 mod scorecard;
+mod shares;
 mod sponsorship;
 mod state;
 mod storage;
@@ -51,6 +52,7 @@ pub use results::{
 };
 pub use roster::{ApplicationStatus, Registration, Team};
 pub use scorecard::{CriterionScore, CriterionTally, ScoreTally, Scorecard, MAX_WEIGHTED_SCORE};
+pub use shares::{MemberShare, SplitProposal, TeamSplit, SPLIT_PROPOSAL_LIFETIME, SPLIT_TOTAL_BPS};
 pub use sponsorship::{Split, Sponsorship, MAX_SPONSORSHIPS};
 pub use state::{ExtensionUsage, HackathonState};
 pub use storage::DataKey;

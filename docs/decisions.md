@@ -330,7 +330,8 @@ instance. From here a value is never reused for a different meaning.
 contract pays each of them. `settle_prize(track, rank, member)` moves one
 member's share. The captain takes the same share as anybody else; being captain
 means being able to admit people and nothing about the money. There are still
-no configurable shares.
+no configurable shares. (Decision 35 adds an agreed split; equal is still what a
+team gets without one.)
 
 **Why.** Decision 12 named its own cost and then accepted it: a teammate the
 captain does not pay has no recourse on chain, and the proof page stops at the
@@ -769,10 +770,42 @@ ballots, and public membership.
 
 ---
 
+## 35. A team may agree another split, and only unanimously
+
+**Amends decision 21.**
+
+**Decided.** Shares stay equal until every current member has signed something
+else. One member proposes numbers that name the whole team and add up to a
+hundred percent, the others approve that proposal by its identifier, and the
+last signature puts it in force. A proposal lapses after three days, at the
+submission deadline, or when anybody joins or leaves. The split lives in the
+contract because `settle_prize` does.
+
+**Why this does not bring back what decision 21 removed.** That decision feared a
+team reaching the deadline with shares that do not add up. Only whole, valid
+splits are ever stored, and an unfinished one changes nothing, so there is
+always exactly one answer to who is owed what.
+
+**Everything locks at the deadline, not at the phase.** The phase moves only when
+somebody calls `advance_phase`. `add_member` used to check the phase alone, which
+left a gap where a team could take on another member, and so another equal
+share, after entries had frozen. It now checks the deadline too.
+
+**Leaving keeps the ratio.** The numbers are weights against each other. Somebody
+who leaves takes theirs, and the rest keep the proportions they signed for. If
+no weight is left the team is back on equal shares. A departing captain hands
+over to the longest standing member, and the last member cannot leave.
+
+**Joining costs nobody who signed.** A newcomer starts at zero in an agreed split,
+because only they and the captain sign the join. A team still on equal shares
+does divide by one more person, as it always has; members who want to rule that
+out can sign an equal split, which then holds.
+
+---
+
 ## Still open
 
-- Team structure: maximum size, who sets the in team prize shares, whether one
-  person can be in more than one team.
+- Team structure: maximum size, whether one person can be in more than one team.
 - The remaining constitution pieces: disqualification threshold, appeal window,
   settlement safety window, prize claim period, no award refund route,
   cancellation policy.

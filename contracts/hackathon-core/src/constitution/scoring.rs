@@ -31,8 +31,9 @@ pub struct Track {
     /// The rubric, whose weights add up to [`WEIGHT_TOTAL_BPS`].
     pub criteria: Vec<Criterion>,
     /// Whether the organizer declared, before the lock, that this track may end
-    /// without awarding its prize. A track without this flag can never be left
-    /// unpaid later.
+    /// without awarding its prize.
+    //
+    // A track without this flag can never be left unpaid later.
     pub no_award_allowed: bool,
 }
 

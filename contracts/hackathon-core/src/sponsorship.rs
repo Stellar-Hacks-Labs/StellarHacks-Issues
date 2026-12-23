@@ -25,8 +25,10 @@ pub const MAX_SPONSORSHIPS: u32 = 100;
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Sponsorship {
-    /// Who paid. The address that signed, so nobody can be credited with money
-    /// they did not send.
+    /// Who paid.
+    //
+    // The address that signed, so nobody can be credited with money they did
+    // not send.
     pub sponsor: Address,
     /// The track whose position this was aimed at.
     pub track: Symbol,
@@ -93,7 +95,9 @@ pub enum Split {
 pub enum TrackStatus {
     /// Funded and waiting on the organizer.
     Proposed = 0,
-    /// Running. Teams may enter it and it is ranked with everything else.
+    /// Running.
+    //
+    // Teams may enter it and it is ranked with everything else.
     Accepted = 1,
     /// Turned down, and the money already back with the sponsor.
     Declined = 2,
@@ -120,9 +124,11 @@ pub struct SponsorTrack {
     pub id: Symbol,
     /// Who asked for it and funded it.
     pub sponsor: Address,
-    /// The positions it pays. Each one names this track, so a tier read out of
-    /// here is the same shape as a tier read out of the frozen table and every
-    /// reader downstream can treat them alike.
+    /// The positions it pays.
+    //
+    // Each one names this track, so a tier read out of here is the same shape
+    // as a tier read out of the frozen table and every reader downstream can
+    // treat them alike.
     pub tiers: Vec<PrizeTier>,
     /// What the platform takes on this track, paid by the sponsor on top.
     pub fee: i128,

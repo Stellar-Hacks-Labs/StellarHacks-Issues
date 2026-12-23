@@ -12,18 +12,22 @@ use crate::errors::Error;
 #[repr(u32)]
 pub enum VoteMethod {
     /// Each wallet places `power` points across at most `max_choices` projects.
-    /// This is the method every hackathon locked before version nine ran.
+    //
+    // This is the method every hackathon locked before version nine ran.
     Points = 0,
-    /// Each wallet ranks up to `max_choices` projects. The community tally is
-    /// a Borda count: first place on a ballot of `max_choices` ranks is worth
-    /// `max_choices` points, last place is worth one, and an unranked project
-    /// is worth nothing. Documented in `docs/decisions.md`.
+    /// Each wallet ranks up to `max_choices` projects.
+    //
+    // The community tally is a Borda count: first place on a ballot of
+    // `max_choices` ranks is worth `max_choices` points, last place is worth
+    // one, and an unranked project is worth nothing. Documented in
+    // `docs/decisions.md`.
     Ranked = 1,
-    /// Each wallet holds a credit budget of `power`. Casting `n` votes for one
-    /// project costs `n²` credits, and the community tally adds the votes
-    /// themselves rather than the credits they cost. Leftover credits are
-    /// allowed: an unused credit is simply not spent. Documented in
-    /// `docs/decisions.md`.
+    /// Each wallet holds a credit budget of `power`.
+    //
+    // Casting `n` votes for one project costs `n²` credits, and the community
+    // tally adds the votes themselves rather than the credits they cost.
+    // Leftover credits are allowed: an unused credit is simply not spent.
+    // Documented in `docs/decisions.md`.
     Quadratic = 2,
 }
 
@@ -60,8 +64,9 @@ pub struct VotePolicy {
     /// The community's share of the final score, in basis points.
     pub community_bps: u32,
     /// How many points one wallet has to place, all of which it must spend.
-    /// Under quadratic voting this is the credit budget instead, and a ballot
-    /// may leave credits unspent.
+    //
+    // Under quadratic voting this is the credit budget instead, and a ballot
+    // may leave credits unspent.
     //
     // Frozen with everything else that decides an outcome. An organizer who
     // could raise it mid week would be handing more influence to whoever had
@@ -77,8 +82,10 @@ pub struct VotePolicy {
     // Under ranked preferences this is the most ranks a ballot may name, and
     // it is also the Borda scale: first place is worth this many points.
     pub max_choices: u32,
-    /// How ballots are cast. Hashed with the rest of the policy so a lock
-    /// freezes the method along with the split.
+    /// How ballots are cast.
+    //
+    // Hashed with the rest of the policy so a lock freezes the method along
+    // with the split.
     pub method: VoteMethod,
 }
 

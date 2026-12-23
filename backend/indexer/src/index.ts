@@ -10,12 +10,12 @@ import { decode } from "./decode.js";
 import { detectGaps, recordGaps } from "./gaps.js";
 import { health, log, metrics, tracker } from "./health.js";
 import { read, replayable, store } from "./ingest.js";
-import { project } from "./project.js";
+import { departed, project } from "./project.js";
 import { merge, type LedgerRange } from "./ranges.js";
 import { formatGaps } from "./report.js";
 import { reingest } from "./reingest.js";
 import { db } from "./supabase.js";
-import { apply, discard } from "./write.js";
+import { apply, discard, removeDeparted } from "./write.js";
 import { deliverLifecycleNotifications } from "./notify/index.js";
 
 /**
@@ -100,7 +100,9 @@ const NEAR_THE_HEAD = 12;
 async function reproject(contract: string): Promise<void> {
   const stored = await replayable(contract);
   const events = decode(stored.events);
-  await apply(project(events, stored.reads));
+  const projection = project(events, stored.reads);
+  await apply(projection);
+  await removeDeparted(departed(events, projection.team_members));
   await deliverLifecycleNotifications(events);
   projected.add(contract);
 }
