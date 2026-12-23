@@ -20,7 +20,7 @@
  * made rather than implied.
  */
 
-import { challengeFor, timely, WINDOW_SECONDS } from "./organizer-challenge";
+import { challengeFor, timely, WINDOW_SECONDS, type Purpose } from "./organizer-challenge";
 
 export { challengeFor, timely, WINDOW_SECONDS };
 
@@ -47,7 +47,7 @@ export async function signedByOrganizer({
   issuedAt: number;
   /** Hex. */
   signature: string;
-  purpose?: "metadata" | "team";
+  purpose?: Purpose;
   now?: number;
 }): Promise<boolean> {
   const { Keypair, StrKey, hash } = await import("@stellar/stellar-sdk/base");

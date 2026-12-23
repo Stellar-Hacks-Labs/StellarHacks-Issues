@@ -9,6 +9,8 @@
 /** How long a signed challenge is worth anything, in seconds. */
 export const WINDOW_SECONDS = 300;
 
+export type Purpose = "metadata" | "team" | "calibration";
+
 export function challengeFor(
   contract: string,
   account: string,
@@ -20,7 +22,7 @@ export function challengeFor(
    * proving somebody holds the organizer's key long enough to edit an event
    * page should not also be a signature that names a team.
    */
-  purpose: "metadata" | "team" = "metadata",
+  purpose: Purpose = "metadata",
 ): string {
   return `stelhacks.v1.${purpose}:${contract}:${account}:${issuedAt}`;
 }

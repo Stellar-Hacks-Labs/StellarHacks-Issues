@@ -19,11 +19,49 @@ function sample(): LocalizedContent {
   return JSON.parse(readFileSync(join(fixtures, "content-metadata.json"), "utf8")) as LocalizedContent;
 }
 
+function guided(): LocalizedContent {
+  return JSON.parse(readFileSync(join(fixtures, "content-guidance.json"), "utf8")) as LocalizedContent;
+}
+
 describe("content hashing", () => {
   it("reaches the digest the SDK reaches from the same text", async () => {
     const expected = readFileSync(join(fixtures, "content-metadata.sha256"), "utf8").trim();
 
     expect(toHex(await hashContent(sample()))).toBe(expected);
+  });
+
+  it("reaches the committed digest when there is judging guidance", async () => {
+    const expected = readFileSync(join(fixtures, "content-guidance.sha256"), "utf8").trim();
+
+    expect(toHex(await hashContent(guided()))).toBe(expected);
+  });
+
+  it("commits to the guidance and every example score", async () => {
+    const base = toHex(await hashContent(guided()));
+
+    for (const change of [
+      (c: LocalizedContent) => (c.versions.tr!.guidance!["payments"]!["technical"]!.text += "!"),
+      (c: LocalizedContent) => (c.versions.tr!.guidance!["payments"]!["technical"]!.anchors![0]!.score = 89),
+      (c: LocalizedContent) => c.versions.tr!.guidance!["payments"]!["technical"]!.anchors!.pop(),
+      (c: LocalizedContent) => delete c.versions.tr!.guidance!["tooling"],
+    ]) {
+      const changed = guided();
+      change(changed);
+      expect(toHex(await hashContent(changed))).not.toBe(base);
+    }
+
+    const reordered = guided();
+    reordered.versions.tr!.guidance!["payments"]!["technical"]!.anchors!.reverse();
+    expect(toHex(await hashContent(reordered))).toBe(base);
+  });
+
+  /** Events locked before guidance existed must keep the digest on chain. */
+  it("hashes an event without guidance exactly as before", async () => {
+    const content = sample();
+    const base = toHex(await hashContent(content));
+
+    content.versions.tr!.guidance = { payments: { technical: { text: "", anchors: [] } } };
+    expect(toHex(await hashContent(content))).toBe(base);
   });
 
   it("does not move when a translation is edited, added or removed", async () => {
