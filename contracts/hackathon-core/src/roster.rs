@@ -104,8 +104,9 @@ impl Registration {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Team {
     pub id: u32,
-    /// Whoever founded the team and can admit people to it. They hold no claim
-    /// on the prize beyond the share every member takes.
+    /// Whoever founded the team and can admit people to it.
+    //
+    // They hold no claim on the prize beyond the share every member takes.
     pub captain: Address,
     /// Everyone on the team, the captain included and always first.
     pub members: Vec<Address>,

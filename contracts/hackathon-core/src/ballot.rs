@@ -20,7 +20,8 @@ pub struct VoteChoice {
     pub team: u32,
     /// Whole points, never zero: a choice worth nothing is not a choice, and
     /// allowing it would let a ballot name a project without backing it.
-    /// Under ranked preferences this is the rank rather than the points.
+    //
+    // Under ranked preferences this is the rank rather than the points.
     pub weight: u32,
 }
 

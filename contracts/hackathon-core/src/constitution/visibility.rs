@@ -16,16 +16,20 @@ use soroban_sdk::contracttype;
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum ProjectVisibility {
-    /// Anyone can browse the gallery, signed in or not. This is the default and
-    /// the setting that makes a hackathon its own advertisement.
+    /// Anyone can browse the gallery, signed in or not.
+    //
+    // This is the default and the setting that makes a hackathon its own
+    // advertisement.
     Public = 0,
     /// Only approved participants of this hackathon can see the projects.
-    /// A closed event still needs this much, because a community vote asks
-    /// participants to judge work they have to be able to open.
+    //
+    // A closed event still needs this much, because a community vote asks
+    // participants to judge work they have to be able to open.
     Participants = 1,
-    /// Only the organizing team and the judges can see the projects. Suitable
-    /// for a corporate or internal event, and incompatible with a community
-    /// vote for the obvious reason.
+    /// Only the organizing team and the judges can see the projects.
+    //
+    // Suitable for a corporate or internal event, and incompatible with a
+    // community vote for the obvious reason.
     Restricted = 2,
 }
 

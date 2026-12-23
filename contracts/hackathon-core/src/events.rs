@@ -442,8 +442,10 @@ pub struct CancellationApproved {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HackathonCancelled {
     pub reason: BytesN<32>,
-    /// How many judges signed. Zero when the organizer cancelled alone, which
-    /// is only possible before anybody had entered.
+    /// How many judges signed.
+    //
+    // Zero when the organizer cancelled alone, which is only possible before
+    // anybody had entered.
     pub approvals: u32,
     pub returned: i128,
 }
@@ -568,9 +570,10 @@ pub struct Sponsored {
     pub sponsor: Address,
     #[topic]
     pub track: Symbol,
-    /// The position backed, or zero when the contribution was spread over
-    /// every position in the track. No real rank is zero, so the two cases
-    /// never collide.
+    /// The position backed, or zero when the contribution was spread over every
+    /// position in the track.
+    //
+    // No real rank is zero, so the two cases never collide.
     pub rank: u32,
     /// What was added to the prize.
     pub amount: i128,

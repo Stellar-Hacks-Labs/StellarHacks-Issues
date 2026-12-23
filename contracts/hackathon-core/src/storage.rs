@@ -37,7 +37,11 @@ const ENTRY_BUMP_THRESHOLD_LEDGERS: u32 = INSTANCE_BUMP_THRESHOLD_LEDGERS;
 // entry is a change the compiler sees. A typo in a raw symbol key writes to a
 // slot nobody reads, and that failure is silent, which is the worst shape a
 // storage bug can take when prize money is involved.
-#[contracttype]
+//
+// Left out of the published interface. No entry point takes or returns one, and
+// listing every slot with its reasoning cost five kilobytes of a binary the
+// network caps at 128.
+#[contracttype(export = false)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DataKey {
     /// The organizer and their collaborators.

@@ -44,8 +44,10 @@ pub enum Error {
     NotInitialized = 1,
     AlreadyInitialized = 2,
     /// The caller is not the organizer, and not a collaborator where one would
-    /// have done. Which of the two was needed is a property of the entry point
-    /// rather than of the failure.
+    /// have done.
+    //
+    // Which of the two was needed is a property of the entry point rather than
+    // of the failure.
     NotAuthorized = 3,
     NotJudge = 4,
     NotTeamMember = 5,
@@ -59,13 +61,17 @@ pub enum Error {
     VaultRejected = 9,
 
     // The rules, as submitted
-    /// The constitution does not hold together. Every validation failure
-    /// arrives here, and the SDK is what tells an organizer which field.
+    /// The constitution does not hold together.
+    //
+    // Every validation failure arrives here, and the SDK is what tells an
+    // organizer which field.
     ConstitutionInvalid = 20,
 
     // Lifecycle
-    /// The hackathon is not in a phase where this call means anything. Also
-    /// covers a phase that ends on an action being asked to end on the clock.
+    /// The hackathon is not in a phase where this call means anything.
+    //
+    // Also covers a phase that ends on an action being asked to end on the
+    // clock.
     WrongPhase = 30,
     RulesAlreadyLocked = 31,
     DeadlineNotReached = 32,
@@ -77,7 +83,9 @@ pub enum Error {
 
     // Registration, teams and submissions
     /// The record named does not exist: no such application, team, submission,
-    /// track, scorecard or prize position. The entry point says which.
+    /// track, scorecard or prize position.
+    //
+    // The entry point says which.
     NotFound = 40,
     /// The application is not in the state the call needs: already filed, or
     /// already decided.
@@ -99,8 +107,9 @@ pub enum Error {
     /// away from it twice.
     JudgeRecused = 52,
     WrongJudgingMode = 53,
-    /// The sealing digest is already published and cannot be replaced. Covers
-    /// scorecards and ballots alike.
+    /// The sealing digest is already published and cannot be replaced.
+    //
+    // Covers scorecards and ballots alike.
     RootAlreadyPublished = 54,
     RootMissing = 55,
     ProofDoesNotMatchRoot = 56,
@@ -140,10 +149,12 @@ pub enum Error {
     VaultUnderfunded = 87,
 
     // Sponsorship
-    /// The contribution was turned down. One code for every way that happens:
-    /// the locked rules never opened the door, the window has closed, the
-    /// allowance is used up, the amount is under the floor the rules named, or
-    /// the position it was aimed at is already settled.
+    /// The contribution was turned down.
+    //
+    // One code for every way that happens: the locked rules never opened the
+    // door, the window has closed, the allowance is used up, the amount is
+    // under the floor the rules named, or the position it was aimed at is
+    // already settled.
     //
     // One rather than five, for the reason the enum's own budget forces and
     // [`Error::ConstitutionInvalid`] already demonstrates. A sponsor reaches
