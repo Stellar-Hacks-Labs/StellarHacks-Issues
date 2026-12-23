@@ -83,6 +83,7 @@ export default async function Hackathons({ searchParams }: PageProps<"/hackathon
                   listing already is. A line of small capitals earns its place by
                   telling a reader something the heading under it does not. */}
               <h1 className="text-[clamp(2rem,4vw,3rem)]">Hackathons</h1>
+              {user && <a className="underline" href="/api/calendar.ics">My participant and judging calendar (.ics)</a>}
 
               <p className="mt-3 max-w-[40rem] text-[1.0625rem] leading-relaxed text-ink-soft">
                 Every hackathon listed here has its rules and its prize written
