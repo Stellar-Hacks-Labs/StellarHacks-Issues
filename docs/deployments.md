@@ -80,6 +80,13 @@ first paragraph of each doc block stayed documentation and the rationale below
 it became an ordinary comment. Nothing was deleted, 192 blocks moved, and the
 wasm came back at 112 KB with the spec at 47 KB.
 
+It came back. By the time team splits were added `main` built to 132,270 bytes,
+1,198 over the 131,072 the network allows, and splits took it to 140,179. The
+same move was applied to the doc blocks that had grown since, and `DataKey` and
+`Candidate`, which no entry point takes or returns, were left out of the
+published interface with `export = false`. The result is 129,495 bytes. Nothing in
+the storage layout changed.
+
 Worth knowing before the next feature: an interface's doc comments are shipped
 to every validator, and they are the part of this contract most likely to run
 out of room first.

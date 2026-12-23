@@ -187,7 +187,12 @@ async function loadFromRpc(options: LoadOptions): Promise<LoadedHackathon> {
     const roster = (await core.team_by_id({ id: team })).result;
     if (roster.isOk()) {
       const teamRow = roster.unwrap();
-      teamRosters.push({ id: teamRow.id, members: teamRow.members });
+      const split = await agreedSplit(core, team);
+      teamRosters.push({
+        id: teamRow.id,
+        members: teamRow.members,
+        ...(split === undefined ? {} : { split }),
+      });
     }
   }
 
@@ -327,6 +332,31 @@ function readNumberMap(raw: unknown): Record<number, number> {
   }
 
   return map;
+}
+
+/**
+ * The split a team signed, or nothing when it shares equally.
+ *
+ * An event deployed before splits existed has no such entry point, and equal is
+ * the right answer for it. Every other failure is passed on: reading "could not
+ * ask" as "nobody agreed anything" would verify a payout against the wrong
+ * numbers.
+ */
+async function agreedSplit(
+  core: Pick<HackathonCore, "team_split">,
+  team: number,
+): Promise<number[] | undefined> {
+  try {
+    const split = (await core.team_split({ team_id: team })).result;
+
+    return split?.shares.map((share) => share.bps);
+  } catch (thrown) {
+    if (/non-existent contract function/i.test(String(thrown))) {
+      return undefined;
+    }
+
+    throw thrown;
+  }
 }
 
 function readPayouts(raw: unknown): PayoutSnapshot {

@@ -64,7 +64,9 @@ pub enum Error {
     /// The constitution does not hold together.
     //
     // Every validation failure arrives here, and the SDK is what tells an
-    // organizer which field.
+    // organizer which field. A team's own rule for dividing its prize lands
+    // here too when the parts do not add up to the whole, for the same reason:
+    // the caller is holding the numbers.
     ConstitutionInvalid = 20,
 
     // Lifecycle
@@ -93,6 +95,8 @@ pub enum Error {
     NotApproved = 42,
     /// This person cannot join this team: it is full, they are already on it,
     /// or they are already on another and the rules forbid a second.
+    //
+    // Also the answer to the only person on a team trying to leave it.
     TeamJoinRejected = 43,
     /// The entry is out of the running, whether it was screened out or
     /// disqualified.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { project } from "../src/project.js";
+import { departed, project } from "../src/project.js";
 import { PaymentKind, Phase, SubmissionStatus, type ProjectedEvent, type StoredRead } from "../src/records.js";
 
 /**
@@ -175,6 +175,27 @@ describe("what the log says about one hackathon", () => {
 
   it("counts the captain as a member like anybody else", () => {
     expect(rows.team_members.map((row) => row.address).sort()).toEqual([CAPTAIN, MEMBER].sort());
+  });
+
+  /**
+   * Upserts only add, so the row somebody left behind has to be named for
+   * removal. Coming back afterwards is ordinary and must not cost them the row.
+   */
+  it("takes somebody off a team when they leave, and puts them back if they return", () => {
+    const { events, reads } = log();
+    const left = [...events, at("MemberLeft", { member: MEMBER, team: 1, captain: CAPTAIN })];
+    const without = project(left, reads).team_members;
+
+    expect(without.map((row) => row.address)).toEqual([CAPTAIN]);
+    expect(departed(left, without)).toEqual([
+      { contract_id: CONTRACT, team_id: 1, address: MEMBER },
+    ]);
+
+    const returned = [...left, at("MemberJoined", { member: MEMBER, team: 1 })];
+    const again = project(returned, reads).team_members;
+
+    expect(again).toHaveLength(2);
+    expect(departed(returned, again)).toEqual([]);
   });
 
   /**

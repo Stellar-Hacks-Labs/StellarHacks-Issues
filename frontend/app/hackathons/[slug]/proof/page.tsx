@@ -21,6 +21,7 @@ import { BundleDownload } from "./bundle-download";
 import { AppealTimeline } from "./appeal-timeline";
 import { AuditCheckpoint } from "./audit-checkpoint";
 import { delegationsOf } from "../../../../lib/delegations";
+import { percentages, splitOf } from "../../../../lib/split";
 
 /**
  * The whole receipt, on one page.
@@ -62,6 +63,13 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
     countHackers(contract),
     delegationsOf(contract),
   ]);
+
+  const splits = await Promise.all(
+    entries.map(async (entry) => ({
+      team: entry.team,
+      split: await splitOf(contract, entry.team),
+    })),
+  );
 
   const rules = hackathon.rules;
   const ranked = results.filter((result) => result.places.length > 0);
@@ -250,6 +258,48 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
               </ul>
             )}
           </Section>
+
+          {splits.length > 0 && (
+            <Section title="How teams share a prize">
+              <p className="max-w-[40rem] text-[0.875rem] text-ink-soft">
+                Equal between members unless every one of them signed another split. The contract
+                takes no change after the submission deadline and pays each wallet directly.
+              </p>
+
+              <ul className="grid gap-4">
+                {splits.map(({ team, split }) => (
+                  <li key={team} className="grid gap-1.5">
+                    <p className="font-medium">{cards[team]?.title ?? `Team ${team}`}</p>
+
+                    {split === null ? (
+                      <Empty>The split could not be read from the contract just now.</Empty>
+                    ) : split.agreed === null ? (
+                      <Empty>Equal shares.</Empty>
+                    ) : (
+                      <>
+                        <ul className="grid gap-1">
+                          {percentages(split.agreed.shares).map((share) => (
+                            <li
+                              key={share.member}
+                              className="flex flex-wrap justify-between gap-x-6 text-[0.875rem]"
+                            >
+                              <span className="tabular break-all">{share.member}</span>
+                              <span className="tabular-nums text-ink-soft">{share.percent}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <p className="text-[0.8125rem] text-ink-faint">
+                          Proposal {split.agreed.proposal}, signed by the whole team on{" "}
+                          {new Date(split.agreed.agreedAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.
+                        </p>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
 
           <AppealTimeline contract={contract} rules={rules} />
 

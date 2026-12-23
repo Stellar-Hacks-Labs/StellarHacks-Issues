@@ -55,6 +55,16 @@ impl Settled {
         size: u32,
         edit: impl FnOnce(&mut crate::constitution::Constitution),
     ) -> Settled {
+        Self::through_reveal_arranged(size, edit, |_, _| {})
+    }
+
+    /// The same path, with something done to each team while entries are still
+    /// open.
+    fn through_reveal_arranged(
+        size: u32,
+        edit: impl FnOnce(&mut crate::constitution::Constitution),
+        arrange: impl Fn(&Fixture, u32),
+    ) -> Settled {
         let fixture = Fixture::funded_and_open_with(edit);
         let env = fixture.env.clone();
         let schedule = fixture.client.state().schedule;
@@ -65,6 +75,9 @@ impl Settled {
         let mut teams = Vec::new(&env);
         teams.push_back(Self::enter(&fixture, 1, size));
         teams.push_back(Self::enter(&fixture, 2, size));
+        for team in teams.iter() {
+            arrange(&fixture, team);
+        }
 
         env.ledger()
             .set_timestamp(schedule.submission_closes_at + 1);
@@ -186,7 +199,17 @@ impl Settled {
         size: u32,
         edit: impl FnOnce(&mut crate::constitution::Constitution),
     ) -> Settled {
-        let settled = Settled::through_reveal_edited(size, edit);
+        Self::through_reveal_edited(size, edit).into_settlement()
+    }
+
+    /// Settlement open for teams that arranged something between themselves.
+    pub(crate) fn open_arranged(size: u32, arrange: impl Fn(&Fixture, u32)) -> Settled {
+        Self::through_reveal_arranged(size, |_| {}, arrange).into_settlement()
+    }
+
+    /// Closes the ranking and waits out the safety window.
+    fn into_settlement(self) -> Settled {
+        let settled = self;
         settled.fixture.client.finalize_results();
         let hold = 24 * 60 * 60;
         let now = settled.fixture.client.state().finalized_at + hold;
@@ -281,7 +304,7 @@ impl Settled {
     }
 
     /// The team that took a position.
-    fn winner_team(&self, track: &Symbol, rank: u32) -> u32 {
+    pub(crate) fn winner_team(&self, track: &Symbol, rank: u32) -> u32 {
         self.fixture
             .client
             .ranking(track)

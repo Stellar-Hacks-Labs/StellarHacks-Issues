@@ -268,16 +268,20 @@ function refusal(thrown: unknown): Sent {
  */
 const meanings: Record<number, string> = {
   3: "this wallet is not allowed to do that",
+  5: "this wallet is not on that team, or the team has changed since this page loaded",
   30: "the hackathon is not at the stage where this is allowed",
   32: "this stage's deadline has not passed yet",
   33: "the deadline for this has passed",
   40: "the contract has no record of that",
   41: "you have already applied",
   42: "your application has not been approved yet",
+  43: "that change to the team is not allowed",
   44: "this submission is not eligible",
   51: "this scorecard was already recorded",
   53: "this hackathon is not running the judging mode that call belongs to",
   57: "that disclosure does not open the commitment that was posted",
+  71: "that is no longer open to sign; it expired or was replaced",
+  72: "you have already signed this",
 };
 
 function readable(raw: string): string {
@@ -365,6 +369,24 @@ export const arg = {
   async i128(value: bigint): Promise<Arg> {
     const { nativeToScVal } = await import("@stellar/stellar-sdk/base");
     return { value: nativeToScVal(value, { type: "i128" }) };
+  },
+
+  /** A prize split. A contract struct is a map whose keys arrive sorted. */
+  async shares(value: { member: string; bps: number }[]): Promise<Arg> {
+    const { Address, xdr } = await import("@stellar/stellar-sdk/base");
+    const field = (name: string, val: import("@stellar/stellar-sdk/base").xdr.ScVal) =>
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(name), val });
+
+    return {
+      value: xdr.ScVal.scvVec(
+        value.map(({ member, bps }) =>
+          xdr.ScVal.scvMap([
+            field("bps", xdr.ScVal.scvU32(bps)),
+            field("member", new Address(member).toScVal()),
+          ]),
+        ),
+      ),
+    };
   },
 
   async bytes32(value: Uint8Array): Promise<Arg> {
