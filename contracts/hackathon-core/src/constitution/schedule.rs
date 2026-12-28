@@ -14,8 +14,10 @@ use crate::errors::Error;
 pub struct Schedule {
     /// Sign up opens for participants.
     pub registration_opens_at: u64,
-    /// Sign up closes. This is also the snapshot that fixes who may vote, so a
-    /// wallet created after this moment can never influence the result.
+    /// Sign up closes.
+    //
+    // This is also the snapshot that fixes who may vote, so a wallet created
+    // after this moment can never influence the result.
     pub registration_closes_at: u64,
     /// Teams may start filing their project.
     pub submission_opens_at: u64,
@@ -26,9 +28,13 @@ pub struct Schedule {
     /// Scorecards and ballots are due, and the reveal becomes possible.
     pub judging_closes_at: u64,
     /// The community vote opens, typically right after the presentations while
-    /// the judges are scoring. Ignored when the community has no share.
+    /// the judges are scoring.
+    //
+    // Ignored when the community has no share.
     pub community_vote_opens_at: u64,
-    /// The community vote closes. Ignored when the community has no share.
+    /// The community vote closes.
+    //
+    // Ignored when the community has no share.
     pub community_vote_closes_at: u64,
 }
 
@@ -156,8 +162,9 @@ pub enum Deadline {
 #[contracttype]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct ExtensionPolicy {
-    /// How many times a single deadline may be moved. Zero means the announced
-    /// schedule is final.
+    /// How many times a single deadline may be moved.
+    //
+    // Zero means the announced schedule is final.
     pub max_extensions_per_deadline: u32,
     /// The total number of seconds a single deadline may gain across all of
     /// its extensions.

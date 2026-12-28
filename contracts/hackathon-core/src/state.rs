@@ -73,16 +73,20 @@ pub struct HackathonState {
     /// The deadlines actually in force: the announced ones plus every recorded
     /// extension.
     pub schedule: Schedule,
-    /// Whether settlement is being held by the pre declared authority. Scores
-    /// are untouchable either way; this only stops money from moving.
+    /// Whether settlement is being held by the pre declared authority.
+    //
+    // Scores are untouchable either way; this only stops money from moving.
     pub settlement_paused: bool,
     /// When the ranking closed, which is where the safety window counts from.
-    /// Zero until then.
+    //
+    // Zero until then.
     pub finalized_at: u64,
     /// When the money actually became payable, which is where the claim period
-    /// counts from. Kept apart from `finalized_at` because a settlement nobody
-    /// opened for a month would otherwise burn the claim period before any
-    /// winner could reach their prize.
+    /// counts from.
+    //
+    // Kept apart from `finalized_at` because a settlement nobody opened for a
+    // month would otherwise burn the claim period before any winner could reach
+    // their prize.
     pub settlement_opened_at: u64,
 }
 

@@ -62,7 +62,7 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
 /**
  * The constitution shape this build understands.
  *
- * It is ten because a prize position can now be split into an immediate
+ * It is eleven because a prize position can now be split into an immediate
  * payment and later milestones. A hackathon created before that has no
  * follow-on table, and a build that assumed one would hash a different
  * document from the one that was locked. The number is here rather
@@ -71,9 +71,10 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
  * `contracts/hackathon-core/src/constitution/document.rs`, and the fixtures
  * both languages read are what catch it when it does not.
  */
-export const CONSTITUTION_VERSION = 10;
+export const CONSTITUTION_VERSION = 11;
 
 export interface Rules {
+  claim?: { start: number; end: number };
   /**
    * Which shape of the document this is.
    *
@@ -286,7 +287,11 @@ export async function rulesFor(contractId: string): Promise<Rules | null> {
   */
   const schedule = state?.["schedule"];
 
-  return shape(schedule === undefined ? constitution : { ...constitution, schedule });
+  const rules = shape(schedule === undefined ? constitution : { ...constitution, schedule });
+  const start = seconds(state?.["settlement_opened_at"]);
+  const period = seconds(field(constitution["discretion"], "prize_claim_period"));
+  if (start > 0 && period > 0) rules.claim = { start, end: start + period };
+  return rules;
 }
 
 /**
@@ -365,6 +370,7 @@ function shape(raw: Record<string, unknown>): Rules {
       liveUrl: ruleOf(needs["live_url"]),
       pitchDeck: ruleOf(needs["pitch_deck"]),
       deployedContract: ruleOf(needs["deployed_contract"]),
+      requireVerifiedRepository: needs["require_verified_repository"] === true,
     },
     judgeBps: Number(vote["judge_bps"] ?? 0),
     communityBps: Number(vote["community_bps"] ?? 0),

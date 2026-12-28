@@ -13,6 +13,7 @@
  */
 
 import entries from "./contract-spec.json";
+import type { CriterionGuidance } from "./content";
 import { CONSTITUTION_VERSION } from "./rules";
 
 /** Weights are basis points and a rubric has to add up to exactly this. */
@@ -55,6 +56,8 @@ const MAX_CHOICES = 3;
 export interface Criterion {
   id: string;
   weightBps: number;
+  /** For the judges. Committed to through `metadata_hash`, like the track's description. */
+  guidance?: CriterionGuidance;
 }
 
 export interface Prize {
@@ -95,6 +98,13 @@ export interface SubmissionFields {
   liveUrl: FieldRule;
   pitchDeck: FieldRule;
   deployedContract: FieldRule;
+  /**
+   * Whether an unverified repository is refused at the gate.
+   *
+   * The check always runs and shows a badge; this flag is what turns the badge
+   * into a hard requirement frozen with the rest of the rules.
+   */
+  requireVerifiedRepository: boolean;
 }
 
 /**
@@ -205,7 +215,7 @@ export interface Draft {
    * Prize positions split into an immediate payment and later milestones.
    *
    * Empty means every position is paid in full at settlement, which is what
-   * every hackathon before version ten did.
+   * every hackathon before version eleven did.
    */
   followOn?: {
     track: string;
@@ -450,6 +460,7 @@ export async function createArgs(organizer: string, draft: Draft) {
       live_url: ON_THE_WIRE[draft.requires.liveUrl],
       pitch_deck: ON_THE_WIRE[draft.requires.pitchDeck],
       deployed_contract: ON_THE_WIRE[draft.requires.deployedContract],
+      require_verified_repository: draft.requires.requireVerifiedRepository,
     },
 
     /* Written as a number for the same reason `visibility` is: a Soroban enum

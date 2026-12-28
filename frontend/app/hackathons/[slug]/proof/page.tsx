@@ -20,8 +20,14 @@ import { OfflineCopy } from "./offline-copy";
 import { BundleDownload } from "./bundle-download";
 import { AppealTimeline } from "./appeal-timeline";
 import { AuditCheckpoint } from "./audit-checkpoint";
+import { fromRows } from "../../../../lib/conflicts";
+import { serverClient } from "../../../../lib/supabase/server";
+import { Conflicts } from "./conflicts";
 import { delegationsOf } from "../../../../lib/delegations";
 import { kindOf, milestoneDecisionsOf } from "../../../../lib/milestones";
+import { percentages, splitOf } from "../../../../lib/split";
+import { canonicalConstitution, canonicalProof } from "../../../../lib/domain";
+import { canonicalOrigin } from "../../../../lib/white-label";
 
 /**
  * The whole receipt, on one page.
@@ -55,15 +61,27 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
   const contract = hackathon.contract_id;
   const tracks = await tracksOf(contract);
 
-  const [entries, cards, results, roots, hackers, delegations, milestones] = await Promise.all([
+  const [entries, cards, results, roots, hackers, declared, delegations, milestones] = await Promise.all([
     entriesOf(contract, false),
     cardsOf(contract),
     resultsOf(contract, tracks),
     rootsOf(contract),
     countHackers(contract),
+    /* Read with no session, like the rest of this page. The policy opens the
+       declarations to everybody from the reveal and to nobody before it, so a
+       visitor reading this page gets exactly what a visitor is allowed to
+       know, and the page never has to decide that for itself. */
+    declarationsOf(contract),
     delegationsOf(contract),
     milestoneDecisionsOf(contract),
   ]);
+
+  const splits = await Promise.all(
+    entries.map(async (entry) => ({
+      team: entry.team,
+      split: await splitOf(contract, entry.team),
+    })),
+  );
 
   const rules = hackathon.rules;
   const ranked = results.filter((result) => result.places.length > 0);
@@ -90,11 +108,21 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
           </Link>
         </p>
 
+        <p className="mt-4 text-[0.9375rem]">
+          <a className="underline underline-offset-4" href={canonicalProof(slug, canonicalOrigin())}>
+            Canonical proof
+          </a>
+          <span aria-hidden="true"> · </span>
+          <a className="underline underline-offset-4" href={canonicalConstitution(slug, canonicalOrigin())}>
+            Canonical constitution
+          </a>
+        </p>
+
         <OfflineCopy key={slug} slug={slug} />
 
         <div className="mt-10 grid gap-6">
           <AuditCheckpoint contract={contract} />
-          <Section title="The rules">
+          <Section title="The rules" id="rules">
             <Line
               label="Rules digest"
               said="A fingerprint of the frozen rules. Rebuild them from the public page, hash them, and compare."
@@ -253,6 +281,48 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
             )}
           </Section>
 
+          {splits.length > 0 && (
+            <Section title="How teams share a prize">
+              <p className="max-w-[40rem] text-[0.875rem] text-ink-soft">
+                Equal between members unless every one of them signed another split. The contract
+                takes no change after the submission deadline and pays each wallet directly.
+              </p>
+
+              <ul className="grid gap-4">
+                {splits.map(({ team, split }) => (
+                  <li key={team} className="grid gap-1.5">
+                    <p className="font-medium">{cards[team]?.title ?? `Team ${team}`}</p>
+
+                    {split === null ? (
+                      <Empty>The split could not be read from the contract just now.</Empty>
+                    ) : split.agreed === null ? (
+                      <Empty>Equal shares.</Empty>
+                    ) : (
+                      <>
+                        <ul className="grid gap-1">
+                          {percentages(split.agreed.shares).map((share) => (
+                            <li
+                              key={share.member}
+                              className="flex flex-wrap justify-between gap-x-6 text-[0.875rem]"
+                            >
+                              <span className="tabular break-all">{share.member}</span>
+                              <span className="tabular-nums text-ink-soft">{share.percent}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <p className="text-[0.8125rem] text-ink-faint">
+                          Proposal {split.agreed.proposal}, signed by the whole team on{" "}
+                          {new Date(split.agreed.agreedAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.
+                        </p>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+
           <AppealTimeline contract={contract} rules={rules} />
 
           <Section title="Delegations">
@@ -309,6 +379,15 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
             )}
           </Section>
 
+          <Section title="Declared conflicts">
+            <Conflicts
+              phase={hackathon.phase}
+              declarations={declared.declarations}
+              cards={cards}
+              unreadable={declared.unreadable}
+            />
+          </Section>
+
           <Section title="The result">
             {ranked.length === 0 ? (
               <Empty>No ranking has been computed yet.</Empty>
@@ -353,10 +432,42 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
 }
 
 /** One titled card, which is how every long page here is broken up. */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/**
+ * The declarations for this event, as a visitor.
+ *
+ * No session and no service role: `conflict_declarations` is readable by
+ * anybody from the reveal onwards and by the judge or organizer before it, so
+ * reading it with the anonymous key is what makes this page's answer the same
+ * answer a stranger gets. A deployment with no database configured has no
+ * declarations to show rather than an error on a page about proof.
+ */
+async function declarationsOf(contract: string) {
+  const db = await serverClient();
+
+  if (db === null) {
+    return { declarations: [], unreadable: 0 };
+  }
+
+  const { data } = await db
+    .from("conflict_declarations")
+    .select("contract_id, judge, team_id, relationship, note, declared_at")
+    .eq("contract_id", contract);
+
+  return fromRows(data ?? []);
+}
+
+function Section({
+  title,
+  id,
+  children,
+}: {
+  title: string;
+  id?: string;
+  children: React.ReactNode;
+}) {
   return (
     <Card>
-      <h2 className="text-[1.25rem]">{title}</h2>
+      <h2 id={id} className="text-[1.25rem]">{title}</h2>
 
       <div className="mt-5 grid gap-5">{children}</div>
     </Card>

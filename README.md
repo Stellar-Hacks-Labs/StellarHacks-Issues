@@ -480,8 +480,21 @@ these paths.
 
 ## Settlement and redemption
 
-A team prize is divided equally among members and paid to each wallet directly,
-so no member holds another member's share. There are no configurable shares.
+A team prize is divided among its members and paid to each wallet directly, so
+no member holds another member's share. The division is equal unless every
+current member has signed another one.
+
+| Entry point | Effect |
+|:--|:--|
+| `propose_split` | A member proposes shares in basis points and signs them. The proposal lapses after three days, at the submission deadline, or when the roster changes |
+| `approve_split` | Another member signs the proposal named by its identifier. The last missing signature puts it in force |
+| `leave_team` | A member leaves with their own share; the others keep theirs in proportion to one another |
+| `team_split`, `split_proposal` | The split in force and the one still being signed |
+
+The three writes, and `add_member`, are refused once the submission deadline has
+passed, whether or not the phase has been advanced. Somebody admitted after a
+split was agreed starts with no share of it. The proof page lists the split of
+every team that entered.
 
 `settle_prize` pays one member of one position per invocation. This is a
 correctness requirement rather than a convenience: a Stellar account holding no

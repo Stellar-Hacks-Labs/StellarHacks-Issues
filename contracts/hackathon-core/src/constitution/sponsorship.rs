@@ -18,9 +18,10 @@ use crate::errors::Error;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SurplusRoute {
     /// Spread the leftover across every prize position, in proportion to what
-    /// each already pays. The top-up lands as a bonus before settlement pays,
-    /// so winners take it with their prize and the vault empties the ordinary
-    /// way.
+    /// each already pays.
+    //
+    // The top-up lands as a bonus before settlement pays, so winners take it
+    // with their prize and the vault empties the ordinary way.
     ProRata,
     /// Send the leftover to this address once every position and the platform
     /// fee have been settled.
@@ -58,9 +59,10 @@ pub enum SurplusRoute {
 pub struct SponsorshipPolicy {
     /// Whether anyone may add to a position that is already in the prize table.
     pub top_ups_allowed: bool,
-    /// How many tracks sponsors may open between them. Zero forbids them, and
-    /// is the setting for an organizer who wants help with the prize but not
-    /// with the shape of the competition.
+    /// How many tracks sponsors may open between them.
+    //
+    // Zero forbids them, and is the setting for an organizer who wants help
+    // with the prize but not with the shape of the competition.
     pub max_new_tracks: u32,
     /// The least a single contribution may carry.
     //

@@ -41,6 +41,8 @@ interface Body {
   contract_address?: string;
   /** IPFS CID of the pinned metadata package, when pinning succeeded. */
   content_cid?: string;
+  repository_verified?: boolean;
+  repository_verified_login?: string | null;
   /** Signed by a member of the team, over the challenge in `lib/organizer.ts`. */
   signature: string;
   issuedAt: number;
@@ -129,6 +131,13 @@ export async function POST(request: Request) {
     repository_url: text(body.repository_url),
     live_url: text(body.live_url),
     demo_video_url: text(body.demo_video_url),
+    repository_verified: body.repository_verified === true,
+    repository_verified_login:
+      typeof body.repository_verified_login === "string" &&
+      body.repository_verified_login.trim().length > 0
+        ? body.repository_verified_login.trim()
+        : null,
+    repository_verified_at: new Date().toISOString(),
     /* Refused rather than stored malformed. The column has the same check, and
        a row rejected by the database fails the whole write, taking a good
        description down with a typo in an optional field. */

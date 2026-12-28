@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Measure } from "../../../components/primitives";
 import { CommitButton } from "../../../components/commit-button";
 import { ImagePicker } from "../../../create/image-picker";
+import { RepoBadge } from "../../../components/repo-badge";
 import { uploadDeck } from "../../../../lib/artwork";
 import { SpecHeading } from "../../../components/spec";
 import { useWallet } from "../../../components/wallet-context";
@@ -17,6 +18,7 @@ import { proveAddressHex } from "../../../../lib/wallet";
 import type { Track } from "../../../../lib/rules";
 import type { FieldRule, SubmissionFields } from "../../../../lib/constitution";
 import { titleOf } from "../../../../lib/words";
+import type { VerificationStanding } from "../../../../lib/github-verification";
 
 /**
  * Entering a project, on a page of its own.
@@ -88,6 +90,8 @@ export function SubmitForm({
   const [repo, setRepo] = useState("");
   const [live, setLive] = useState("");
   const [video, setVideo] = useState("");
+  const [repoStanding, setRepoStanding] = useState<VerificationStanding | "checking" | null>(null);
+  const [repoLogin, setRepoLogin] = useState<string | null>(null);
 
   const address = wallet?.address ?? null;
 
@@ -107,6 +111,59 @@ export function SubmitForm({
     };
   }, [contractId, address]);
 
+  useEffect(() => {
+    let alive = true;
+    const url = repo.trim();
+
+    if (url.length === 0 || requires.repository === "unasked") {
+      setRepoStanding(null);
+      setRepoLogin(null);
+      return;
+    }
+
+    setRepoStanding("checking");
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const answered = await fetch("/api/github/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ repositoryUrl: url }),
+          });
+          const body = (await answered.json()) as {
+            standing?: VerificationStanding;
+            matchedLogin?: string | null;
+            verified?: boolean;
+          };
+
+          if (!alive) {
+            return;
+          }
+
+          if (!answered.ok || body.standing === undefined) {
+            setRepoStanding("unchecked");
+            setRepoLogin(null);
+            return;
+          }
+
+          setRepoStanding(body.standing);
+          setRepoLogin(body.matchedLogin ?? null);
+        } catch {
+          if (alive) {
+            setRepoStanding("unchecked");
+            setRepoLogin(null);
+          }
+        }
+      })();
+    }, 400);
+
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [repo, requires.repository]);
+
   const team = standing?.teams[0] ?? null;
   /* Demanded and empty is the only thing that holds a submission back. A field
      that was never asked for is not checked at all, and one merely offered
@@ -114,6 +171,7 @@ export function SubmitForm({
   const missing = (rule: FieldRule, value: string) =>
     rule === "required" && value.trim().length === 0;
 
+  const repoVerified = repoStanding === "verified";
   const ready =
     title.trim().length > 0 &&
     track.length > 0 &&
@@ -121,7 +179,8 @@ export function SubmitForm({
     !missing(requires.liveUrl, live) &&
     !missing(requires.demoVideo, video) &&
     !missing(requires.pitchDeck, deck) &&
-    !missing(requires.deployedContract, deployed);
+    !missing(requires.deployedContract, deployed) &&
+    (!requires.requireVerifiedRepository || repoVerified);
 
   async function saveProject(
     address: string,
@@ -152,6 +211,8 @@ export function SubmitForm({
           live_url: live.trim(),
           demo_video_url: video.trim(),
           content_cid: cid ?? undefined,
+          repository_verified: repoVerified,
+          repository_verified_login: repoLogin,
           issuedAt,
           signature: await proveAddressHex(
             address,
@@ -207,6 +268,9 @@ export function SubmitForm({
              can make compulsory has to be covered by the digest, or an event
              could require a deck and have nothing to hold the team to. */
           deck: deck.trim(),
+          /* Freeze-time standing belongs in the digest so a stranger recomputing
+             the hash sees the same badge the chain pinned. */
+          repository_verified: repoVerified ? "true" : "false",
         }).filter(([, value]) => value.length > 0),
       );
 
@@ -465,14 +529,30 @@ export function SubmitForm({
 
           <Part number={4} title="Deliverables">
             {requires.repository !== "unasked" && (
-              <Field
-                label="Repository"
-                value={repo}
-                onChange={setRepo}
-                placeholder="https://github.com/…"
-                icon={<GitHub />}
-                optional={requires.repository === "optional"}
-              />
+              <div className="grid gap-2">
+                <Field
+                  label="Repository"
+                  value={repo}
+                  onChange={setRepo}
+                  placeholder="https://github.com/…"
+                  icon={<GitHub />}
+                  optional={requires.repository === "optional"}
+                />
+                {repoStanding === "checking" ? (
+                  <p className="text-[0.875rem] text-ink-faint">Checking GitHub ownership…</p>
+                ) : (
+                  <RepoBadge
+                    standing={repoStanding === "checking" ? null : repoStanding}
+                    login={repoLogin}
+                  />
+                )}
+                {requires.requireVerifiedRepository && !repoVerified && repo.trim().length > 0 && (
+                  <p className="text-[0.875rem] text-broken">
+                    This event requires a repository owned or collaborated on by a
+                    team member with a linked GitHub account.
+                  </p>
+                )}
+              </div>
             )}
 
             {requires.liveUrl !== "unasked" && (

@@ -81,6 +81,9 @@ export default async function Hackathon({
       <Progress phase={hackathon.phase} rules={hackathon.rules} />
 
       <Masthead hackathon={hackathon} />
+      <a className="mx-auto block w-fit underline" href={`/api/calendar.ics?hackathon=${encodeURIComponent(slug)}`}>
+        Download phase calendar (.ics)
+      </a>
 
       <ContentLanguage
         content={content}
@@ -90,7 +93,7 @@ export default async function Hackathon({
         partial={partial}
       />
 
-      <Tabs at={at} counts={{ projects, hackers }} lang={asked} />
+      <Tabs at={at} counts={{ projects, hackers }} lang={asked} slug={slug} />
 
       {at === "details" && <Details hackathon={hackathon} content={content} lang={shown} />}
 

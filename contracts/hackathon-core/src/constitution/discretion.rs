@@ -20,9 +20,10 @@ pub const MAX_SETTLEMENT_SAFETY_WINDOW: u64 = 48 * 60 * 60;
 pub enum RefundRoute {
     /// Back to the organizer's address.
     Organizer = 0,
-    /// Back to whoever deposited it, in proportion to what they put in. This is
-    /// the route a sponsor wants, because it returns their contribution to them
-    /// rather than to the organizer who spent none of it.
+    /// Back to whoever deposited it, in proportion to what they put in.
+    //
+    // This is the route a sponsor wants, because it returns their contribution
+    // to them rather than to the organizer who spent none of it.
     Depositors = 1,
     /// Spread across the tracks that did award their prize.
     RemainingTracks = 2,
@@ -49,12 +50,16 @@ impl RefundRoute {
 #[contracttype]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SettlementMode {
-    /// Payment runs the moment the result is final. Right for a small event
-    /// where the operational win is that the money arrives in minutes.
+    /// Payment runs the moment the result is final.
+    //
+    // Right for a small event where the operational win is that the money
+    // arrives in minutes.
     Immediate,
     /// Payment waits for this many seconds, during which a pre declared
-    /// authority can pause it with a reason. Scores can never change either
-    /// way; the window buys time to stop a payout, not to rewrite a result.
+    /// authority can pause it with a reason.
+    //
+    // Scores can never change either way; the window buys time to stop a
+    // payout, not to rewrite a result.
     SafetyWindow(u64),
 }
 
@@ -107,8 +112,10 @@ pub struct DiscretionPolicy {
     /// Where a track's prize goes when the track declares no award.
     pub no_award_refund: RefundRoute,
     /// Judges who must sign before a cancellation takes effect once submission
-    /// has opened. Before that point the organizer can cancel alone, because
-    /// nobody has spent anything yet.
+    /// has opened.
+    //
+    // Before that point the organizer can cancel alone, because nobody has
+    // spent anything yet.
     pub cancellation_threshold: u32,
     /// Where the prize pool goes when the hackathon is cancelled.
     pub cancellation_refund: RefundRoute,

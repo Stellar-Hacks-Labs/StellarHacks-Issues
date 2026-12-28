@@ -18,8 +18,10 @@ use crate::errors::Error;
 pub struct OrganizingTeam {
     /// The address that created the hackathon and holds every organizer power.
     pub organizer: Address,
-    /// Helpers who may review registration applications. Changes to this list
-    /// are recorded, so the proof page can show who was allowed to admit whom.
+    /// Helpers who may review registration applications.
+    //
+    // Changes to this list are recorded, so the proof page can show who was
+    // allowed to admit whom.
     pub collaborators: Vec<Address>,
 }
 

@@ -30,6 +30,7 @@ export {
 export {
   checkPayouts,
   recomputePayouts,
+  splitByWeight,
   splitEvenly,
   type ExpectedPayout,
   type PayoutSnapshot,

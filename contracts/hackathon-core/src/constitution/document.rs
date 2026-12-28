@@ -18,22 +18,23 @@ use crate::submission::SubmissionRequirements;
 /// The format version of the constitution, so a reader can tell which shape it
 /// is looking at once this structure has changed a few times.
 //
-// Ten since a prize position may be split into an immediate payment and
-// later milestones. Nine froze the vote method. The bump is not
-// decoration: every digest in `fixtures/` moved with it, and a client reading
-// a version eight document believes every community vote is a points ballot.
-// A hackathon that freezes [`VoteMethod::Ranked`](crate::constitution::VoteMethod)
-// now counts Borda ranks, and a reader who assumed otherwise would mis-tally
-// the community share.
-pub const CONSTITUTION_VERSION: u32 = 10;
+// Eleven since a prize position may be split into an immediate payment and
+// later milestones. Ten added
+// [`SubmissionRequirements::require_verified_repository`], and nine froze the
+// vote method. The bump is not decoration: every digest in `fixtures/` moved
+// with it, and a client reading an older version has no place for the newer
+// fields and would silently drop a rule the organizer froze.
+pub const CONSTITUTION_VERSION: u32 = 11;
 
 /// A judge and the tracks they are responsible for.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct JudgeAssignment {
     pub judge: Address,
-    /// Identifiers of the tracks this judge scores. A judge with no track has
-    /// no reason to be authorized, so an empty list is rejected.
+    /// Identifiers of the tracks this judge scores.
+    //
+    // A judge with no track has no reason to be authorized, so an empty list is
+    // rejected.
     pub tracks: Vec<Symbol>,
 }
 
@@ -93,7 +94,7 @@ pub struct Constitution {
     pub extensions: ExtensionPolicy,
     /// Prize positions split into an immediate payment and later milestones.
     /// Empty means every position is paid in full at settlement, which is what
-    /// every hackathon locked before version ten did.
+    /// every hackathon locked before version eleven did.
     pub follow_on: Vec<FollowOnPlan>,
 }
 

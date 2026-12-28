@@ -6,13 +6,16 @@ import { compareCheck, type Check } from "./compare.js";
  * Recompute what each prize position is worth and how it splits across a team.
  *
  * The constitution's prize table is the base; sponsorship bonuses add on top.
- * Member shares follow the contract's even split with remainder to the earliest
- * members, so a page that rounds differently is caught here.
+ * Member shares follow the split the whole team signed, or an even one when
+ * there is none, with the remainder going to the earliest members taking part.
+ * A page that rounds differently is caught here.
  */
 
 export interface TeamRoster {
   id: number;
   members: string[];
+  /** Agreed weights in roster order. Absent means everybody weighs the same. */
+  split?: number[];
 }
 
 export interface PublishedPayout {
@@ -57,7 +60,12 @@ export function recomputePayouts(
     const teamId = placement?.team ?? null;
     const roster = teamId === null ? undefined : teams.get(teamId);
     const members = roster?.members ?? [];
-    const shares = members.length === 0 ? [] : splitEvenly(amount, members.length);
+    const shares =
+      members.length === 0
+        ? []
+        : roster?.split === undefined
+          ? splitEvenly(amount, members.length)
+          : splitByWeight(amount, weightsFor(roster.id, roster.split, members.length));
 
     expected.push({
       track: tier.track,
@@ -113,23 +121,50 @@ export function checkPayouts(
   return checks;
 }
 
-/**
- * Even split with remainder to the earliest members, matching `Team::share_of`.
- */
+/** A split that does not cover the roster would silently drop somebody. */
+function weightsFor(team: number, split: number[], size: number): number[] {
+  if (split.length !== size) {
+    throw new Error(`team ${team} has ${size} members and a split naming ${split.length}`);
+  }
+
+  return split;
+}
+
+/** Even split with remainder to the earliest members. */
 export function splitEvenly(total: bigint, size: number): bigint[] {
   if (size <= 0) {
     throw new Error("a team needs at least one member to split a prize");
   }
 
-  const base = total / BigInt(size);
-  const remainder = total % BigInt(size);
-  const shares: bigint[] = [];
+  return splitByWeight(total, Array.from({ length: size }, () => 1));
+}
 
-  for (let index = 0; index < size; index += 1) {
-    shares.push(base + (BigInt(index) < remainder ? 1n : 0n));
+/**
+ * What each member takes, matching `Team::share_of`.
+ *
+ * The weights are measured against their own sum rather than against ten
+ * thousand, because a member who left took theirs with them. The units left
+ * over after rounding down go one each to the earliest members whose weight is
+ * not zero.
+ */
+export function splitByWeight(total: bigint, weights: number[]): bigint[] {
+  const whole = weights.reduce((sum, weight) => sum + BigInt(weight), 0n);
+
+  if (whole <= 0n) {
+    throw new Error("a split needs at least one member taking part in it");
   }
 
-  return shares;
+  const shares = weights.map((weight) => (total * BigInt(weight)) / whole);
+  let remainder = total - shares.reduce((sum, share) => sum + share, 0n);
+
+  return shares.map((share, index) => {
+    if (weights[index] === 0 || remainder === 0n) {
+      return share;
+    }
+
+    remainder -= 1n;
+    return share + 1n;
+  });
 }
 
 function asBigInt(value: string | number | bigint): bigint {

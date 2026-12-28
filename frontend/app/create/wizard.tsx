@@ -12,8 +12,12 @@ import { deploy, send, type Sent } from "../../lib/send";
 import { PRIZE_ASSETS } from "../../lib/money";
 import { feeBpsForPrize } from "../../lib/organizing";
 import { proveAddressHex } from "../../lib/wallet";
+import type { ownedTemplate } from "../../lib/owned-template";
+import { reviewed } from "../../lib/template";
 import { rulesFor } from "../../lib/rules";
 import { symbolOf, titleOf } from "../../lib/words";
+import { guidanceFrom, readGuidance } from "../../lib/guidance";
+import { GuidanceFields } from "./guidance-fields";
 import {
   CONTENT_LANGUAGES,
   LANGUAGE_NAMES,
@@ -77,6 +81,7 @@ export function Wizard({
   feeBps: grantedFeeBps,
   userId,
   editing = null,
+  source = null,
 }: {
   feeBps: number;
   userId: string;
@@ -90,10 +95,12 @@ export function Wizard({
    * kind of drift nobody finds until it is permanent.
    */
   editing?: string | null;
+  source?: Awaited<ReturnType<typeof ownedTemplate>>;
 }) {
   const { wallet, known, wrongNetwork } = useWallet();
   const router = useRouter();
 
+  const [approval, setApproval] = useState<string | null>(null);
   const [asset, setAsset] = useState("");
   const [tracks, setTracks] = useState<Track[]>([blankTrack()]);
   const [judges, setJudges] = useState<string[]>([""]);
@@ -140,6 +147,7 @@ export function Wizard({
     liveUrl: "optional",
     pitchDeck: "optional",
     deployedContract: "optional",
+    requireVerifiedRepository: false,
   });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Sent | null>(null);
@@ -403,8 +411,17 @@ export function Wizard({
             .map((row: { track: string; description: string }) => [row.track, row.description]),
         );
 
+        const guidance = readGuidance(written.judging_guidance);
+
         setTracks((was) =>
-          was.map((track) => ({ ...track, description: said.get(symbolOf(track.id)) ?? "" })),
+          was.map((track) => ({
+            ...track,
+            description: said.get(symbolOf(track.id)) ?? "",
+            criteria: track.criteria.map((criterion) => ({
+              ...criterion,
+              guidance: guidance?.[symbolOf(track.id)]?.[symbolOf(criterion.id)],
+            })),
+          })),
         );
 
         setTags(Array.isArray(written.tags) ? written.tags.join(", ") : "");
@@ -433,11 +450,26 @@ export function Wizard({
     restoring a local copy over them would show somebody rules the contract does
     not hold.
   */
-  const kept = `stelhacks.create.draft.${userId}`;
+  const kept = `stelhacks.create.draft.${userId}${source ? "." + source.contract : ""}`;
   const [restored, setRestored] = useState(editing !== null);
 
   useEffect(() => {
     if (editing !== null) {
+      return;
+    }
+
+    if (source) {
+      const fields = source.fields;
+      setTracks(fields.tracks);
+      setCommunityBps(fields.communityBps);
+      setRequires(fields.requires);
+      setRulesText(source.text);
+      setSettlementDelay(fields.settlementDelay);
+      setOpenRegistration(fields.openRegistration);
+      setVisibility(asVisibility(fields.visibility));
+      setSponsorship(fields.sponsorship);
+      setAllowance(closestAllowance(fields.extensions));
+      setRestored(true);
       return;
     }
 
@@ -512,12 +544,12 @@ export function Wizard({
     }
 
     setRestored(true);
-  }, [editing, kept]);
+  }, [editing, kept, source]);
 
   useEffect(() => {
     /* Not before the restore has run, or the first render would write the empty
        defaults over the draft it is about to load. */
-    if (!restored || editing !== null) {
+    if (source || !restored || editing !== null) {
       return;
     }
 
@@ -551,6 +583,7 @@ export function Wizard({
          stops surviving a reload. */
     }
   }, [
+    source,
     restored,
     editing,
     kept,
@@ -584,9 +617,16 @@ export function Wizard({
      position twice. Caught here rather than at the lock, where the refusal
      arrives after a deployment and a signature. */
   const collides = new Set(priced.map((track) => track.id)).size !== priced.length;
+  /* Guidance as it will be hashed and stored, under the symbols on chain. */
+  const guidance = useMemo(() => guidanceFrom(priced), [priced]);
   const visibilityConflictsWithVote = visibility === 2 && communityBps > 0;
 
+  const review = JSON.stringify({ dates, asset, tracks, priced, rulesText, judges, allowance, requires,
+    visibility, settlementDelay, communityBps, openRegistration, sponsorship });
+  const approved = !source || (reviewed(review, approval, source.owner, wallet?.address)
+    && judges.filter((a) => a.length === 56).length >= source.fields.quorum);
   const ready =
+    approved &&
     platformFee !== null &&
     name.trim().length > 0 &&
     asset.length === 56 &&
@@ -600,6 +640,7 @@ export function Wizard({
     wrongNetwork === null &&
     outOfOrder === null &&
     !collides &&
+    guidance.ok &&
     !visibilityConflictsWithVote &&
     priced.every(complete) &&
     /* A crowd decided event asks for no judges, so there is nothing here to
@@ -610,7 +651,7 @@ export function Wizard({
     /* The fee is checked here as well as in `ready`, because this is the guard
        that makes the draft below well typed rather than the one that greys out
        a button. */
-    if (wallet === null || platformFee === null) {
+    if (!approved || wallet === null || platformFee === null || !guidance.ok) {
       return;
     }
 
@@ -623,8 +664,8 @@ export function Wizard({
     const opensAt = secondsAt(dates.opens);
 
     /* What the lock commits to about the event's words: the authoritative
-       language's description, rules and track descriptions, under the same
-       symbols the tracks carry on chain. Translations are not here at all. */
+       language's description, rules, track descriptions and judging guidance,
+       under the same symbols the tracks carry on chain. Translations are not here at all. */
     const metadataHash = await hashContent({
       authoritative: contentLanguage,
       versions: {
@@ -634,6 +675,7 @@ export function Wizard({
           tracks: Object.fromEntries(
             priced.map((track) => [track.id, (track.description ?? "").trim()]),
           ),
+          guidance: guidance.guidance ?? undefined,
         },
       },
     });
@@ -655,8 +697,8 @@ export function Wizard({
 
         return named.length > 0 ? named : [{ address: wallet.address, tracks: [] }];
       })(),
-      judgeQuorum: 1,
-      missingJudgeFallback: { kind: "exclude" },
+      judgeQuorum: source?.fields.quorum ?? 1,
+      missingJudgeFallback: source?.fields.fallback ?? { kind: "exclude" },
       communityBps,
       visibility,
       schedule: {
@@ -672,10 +714,11 @@ export function Wizard({
          and the one somebody would be surprised to find switched off. */
       requires,
       openRegistration,
-      multiTeamAllowed: false,
-      maxTeamSize: 5,
+      multiTeamAllowed: source?.fields.multiTeamAllowed ?? false,
+      maxTeamSize: source?.fields.maxTeamSize ?? 5,
       settlementDelay,
-      extensions: {
+      extensions: source && allowance === closestAllowance(source.fields.extensions)
+        ? source.fields.extensions : {
         times: EXTENSION_ALLOWANCES[allowance]!.times,
         seconds: EXTENSION_ALLOWANCES[allowance]!.seconds,
       },
@@ -870,6 +913,10 @@ export function Wizard({
               language: contentLanguage,
               description: (track.description ?? "").trim(),
             })),
+          /* Null clears what an earlier draft saved. A new event has none. */
+          ...(guidance.ok && (guidance.guidance !== null || editing !== null)
+            ? { judging_guidance: guidance.guidance }
+            : {}),
           location: location.trim(),
           logo_url: logo.trim(),
           banner_url: banner.trim(),
@@ -1397,6 +1444,31 @@ export function Wizard({
                 rule={requires.deployedContract}
                 onChange={(next) => setRequires({ ...requires, deployedContract: next })}
               />
+
+              <label className="mt-3 flex items-start gap-3 rounded-[0.75rem] border border-rule px-4 py-3">
+                <input
+                  type="checkbox"
+                  checked={requires.requireVerifiedRepository}
+                  onChange={(event) =>
+                    setRequires({
+                      ...requires,
+                      requireVerifiedRepository: event.target.checked,
+                    })
+                  }
+                  className="mt-1 size-4 accent-ink"
+                />
+                <span className="grid gap-1">
+                  <span className="text-[1rem] font-medium text-ink">
+                    Require a verified GitHub repository
+                  </span>
+                  <span className="text-[0.875rem] leading-relaxed text-ink-soft">
+                    Off by default: submissions still show a verification badge.
+                    Turn this on to refuse entries whose repository is not owned
+                    or collaborated on by a team member with a linked GitHub
+                    account.
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 
@@ -1545,6 +1617,27 @@ export function Wizard({
         </div>
       </section>
 
+      {source && (
+        <section className="space-y-3 rounded-xl border p-4">
+          <h2>Compare with the completed hackathon</h2>
+          <p>Source {source.contract}. Dates start fresh. Enter new prizes and judges.
+            The original judge quorum is {source.fields.quorum}. Connect the original organizer wallet to continue.</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div><h3>Original rules and prizes in smallest units</h3>
+              <pre className="whitespace-pre-wrap break-words text-sm">{JSON.stringify({
+                ...source.fields, rules: source.text, datesUTCSeconds: source.previousDates,
+                prizes: source.previousPrizes,
+              }, null, 2)}</pre></div>
+            <div><h3>New draft and local dates</h3>
+              <pre className="whitespace-pre-wrap break-words text-sm">{JSON.stringify(JSON.parse(review), null, 2)}</pre></div>
+          </div>
+          <label><input type="checkbox" checked={approval === review}
+            onChange={(event) => setApproval(event.target.checked ? review : null)} />
+            I reviewed the new dates and prize table before creation.
+          </label>
+        </section>
+      )}
+
       {/* Centred under the column rather than pinned to its left edge, so the
           last thing on a long centred form is where the eye already is. */}
       <div className="flex flex-col items-center gap-4 pb-4 text-center">
@@ -1572,6 +1665,7 @@ export function Wizard({
             point is still asking. */}
         {(wrongNetwork !== null ||
           collides ||
+          !guidance.ok ||
           visibilityConflictsWithVote ||
           (platformFee === null && wallet !== null)) && (
           <p className="max-w-[32rem] text-[0.9375rem] leading-relaxed text-ink-soft">
@@ -1579,6 +1673,8 @@ export function Wizard({
               ? "Your wallet is on another network, so nothing here can be signed until you switch it."
               : collides
                 ? "Two of your tracks come down to the same name on chain. Capitals and spaces are not part of it, so \"Smart Contracts\" and \"smart contracts\" are one track — give them different words."
+                : !guidance.ok
+                  ? `The judging guidance cannot be saved: ${guidance.error}.`
                 : visibilityConflictsWithVote
                   ? "Restricted projects cannot be used with a community vote, because participants would be asked to vote on work they cannot read."
                 : "This deployment is set to charge a fee but has no collector address configured, so nothing can be created until it does."}
@@ -1774,53 +1870,67 @@ function TrackForm({
 
           <div className="mt-3 space-y-2">
             {track.criteria.map((criterion, at) => (
-              <div key={at} className="flex items-center gap-3">
-                {/* Taken as written. The field used to rewrite every keystroke
-                    into the contract's shape, so somebody typing "Clean Code"
-                    watched it become `clean_code` under their hands. The
-                    conversion happens once, where the constitution is built,
-                    and what is shown back everywhere else is the phrase. */}
-                <input
-                  value={criterion.id}
-                  onChange={(event) =>
-                    onChange({
-                      ...track,
-                      criteria: track.criteria.map((c, i) =>
-                        i === at ? { ...c, id: event.target.value.slice(0, 40) } : c,
-                      ),
-                    })
-                  }
-                  placeholder="Impact"
-                  className="h-10 flex-1 bg-paper px-3 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
-                />
-
-                {/* Held to what is left rather than accepted and complained
-                    about afterwards. The weights are the one field the contract
-                    refuses the whole constitution over, and a box that took
-                    4060 and printed it back as a percentage was inviting
-                    somebody to fill the form in around an impossible number. */}
-                <input
-                  value={criterion.weightBps === 0 ? "" : String(criterion.weightBps / 100)}
-                  onChange={(event) =>
-                    onChange({
-                      ...track,
-                      criteria: track.criteria.map((c, i) =>
-                        i === at ? { ...c, weightBps: within(event.target.value, track, at) } : c,
-                      ),
-                    })
-                  }
-                  inputMode="numeric"
-                  placeholder="0"
-                  className="tabular h-10 w-16 bg-paper px-3 text-center text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
-                />
-
-                {track.criteria.length > 1 && (
-                  <Remove
-                    onClick={() =>
-                      onChange({ ...track, criteria: track.criteria.filter((_, i) => i !== at) })
+              <div key={at}>
+                <div className="flex items-center gap-3">
+                  {/* Taken as written. The field used to rewrite every keystroke
+                      into the contract's shape, so somebody typing "Clean Code"
+                      watched it become `clean_code` under their hands. The
+                      conversion happens once, where the constitution is built,
+                      and what is shown back everywhere else is the phrase. */}
+                  <input
+                    value={criterion.id}
+                    onChange={(event) =>
+                      onChange({
+                        ...track,
+                        criteria: track.criteria.map((c, i) =>
+                          i === at ? { ...c, id: event.target.value.slice(0, 40) } : c,
+                        ),
+                      })
                     }
+                    placeholder="Impact"
+                    className="h-10 flex-1 bg-paper px-3 text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
                   />
-                )}
+
+                  {/* Held to what is left rather than accepted and complained
+                      about afterwards. The weights are the one field the contract
+                      refuses the whole constitution over, and a box that took
+                      4060 and printed it back as a percentage was inviting
+                      somebody to fill the form in around an impossible number. */}
+                  <input
+                    value={criterion.weightBps === 0 ? "" : String(criterion.weightBps / 100)}
+                    onChange={(event) =>
+                      onChange({
+                        ...track,
+                        criteria: track.criteria.map((c, i) =>
+                          i === at ? { ...c, weightBps: within(event.target.value, track, at) } : c,
+                        ),
+                      })
+                    }
+                    inputMode="numeric"
+                    placeholder="0"
+                    className="tabular h-10 w-16 bg-paper px-3 text-center text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-ink"
+                  />
+
+                  {track.criteria.length > 1 && (
+                    <Remove
+                      onClick={() =>
+                        onChange({ ...track, criteria: track.criteria.filter((_, i) => i !== at) })
+                      }
+                    />
+                  )}
+                </div>
+
+                <GuidanceFields
+                  guidance={criterion.guidance}
+                  onChange={(next) =>
+                    onChange({
+                      ...track,
+                      criteria: track.criteria.map((c, i) =>
+                        i === at ? { ...c, guidance: next } : c,
+                      ),
+                    })
+                  }
+                />
               </div>
             ))}
           </div>

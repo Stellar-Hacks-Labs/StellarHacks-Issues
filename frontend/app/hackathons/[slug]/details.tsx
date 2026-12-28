@@ -1,9 +1,12 @@
 import { Measure } from "../../components/primitives";
+import { canonicalProof } from "../../../lib/domain";
+import { canonicalOrigin } from "../../../lib/white-label";
 import { OnChain } from "./on-chain";
 import { windowsOf } from "../../../lib/rules";
 import { WEIGHT_TOTAL_BPS } from "../../../lib/constitution";
 import { prizeLabel, units, worthOf } from "../../../lib/money";
 import { Sponsor } from "./sponsor";
+import { GuidanceNote } from "../../components/guidance-note";
 import { TokenMark } from "../../components/token";
 import { backersOf } from "../../../lib/backers";
 import { canSponsor, contributionsOf, positionsOf, type Position } from "../../../lib/sponsor";
@@ -123,6 +126,7 @@ export async function Details({
                     {canSponsor(rules, hackathon.phase) && (
                       <Sponsor
                         contractId={hackathon.contract_id}
+                        slug={hackathon.slug}
                         rules={rules}
                         phase={hackathon.phase}
                         positions={positions}
@@ -151,7 +155,7 @@ export async function Details({
               own claim with them. Behind a button they are the reader asking
               rather than the page telling. */}
           <OnChain
-            proofHref={`/hackathons/${hackathon.slug}/proof`}
+            proofHref={canonicalProof(hackathon.slug, canonicalOrigin())}
             held={[
               {
                 label: "Rules digest",
@@ -437,6 +441,8 @@ function Judging({
   content: LocalizedContent;
   lang: ContentLanguage;
 }) {
+  const guidance = content.versions[content.authoritative]?.guidance;
+
   return (
     <>
       {rules.tracks.map((track) => (
@@ -454,15 +460,26 @@ function Judging({
             {track.criteria.map((criterion, at) => (
               <li
                 key={criterion.id}
-                className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3 ${
+                className={`py-3 ${
                   at === track.criteria.length - 1 ? "" : "border-b border-rule"
                 }`}
               >
-                <span className="text-[1rem] text-ink">{titleOf(criterion.id)}</span>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                  <span className="text-[1rem] text-ink">{titleOf(criterion.id)}</span>
 
-                <span className="text-[1rem] text-ink-soft">
-                  {percent(criterion.weightBps)}
-                </span>
+                  <span className="text-[1rem] text-ink-soft">
+                    {percent(criterion.weightBps)}
+                  </span>
+                </div>
+
+                {/* The same note the judges read, so a team knows what each
+                    criterion is taken to mean before it enters. */}
+                {guidance?.[track.id]?.[criterion.id] !== undefined && (
+                  <GuidanceNote
+                    guidance={guidance[track.id]![criterion.id]!}
+                    worth={criterion.weightBps / 100}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -544,6 +561,10 @@ function needed(rules: Rules): string {
   ]
     .filter(([, rule]) => rule === "required")
     .map(([said]) => said as string);
+
+  if (rules.requires.requireVerifiedRepository) {
+    parts.push("a verified GitHub repository");
+  }
 
   return parts.length === 0 ? "A link, and nothing else is compulsory" : upper(parts.join(", "));
 }
