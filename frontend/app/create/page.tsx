@@ -1,3 +1,4 @@
+import { ownedTemplate } from "../../lib/owned-template";
 import { ApplyPanel } from "../components/organizer-apply";
 import { ButtonLink, Measure } from "../components/primitives";
 import { Wizard } from "./wizard";
@@ -31,7 +32,7 @@ export default async function Create({ searchParams }: PageProps<"/create">) {
   /* An existing hackathon whose draft rules are being rewritten, when there is
      one. The same form writes both, because it is the same document; what
      changes is one call at the end of it. */
-  const { edit } = await searchParams;
+  const { edit, template } = await searchParams;
   const editing = typeof edit === "string" && edit.length === 56 ? edit : null;
 
   const user = await currentUser();
@@ -42,6 +43,10 @@ export default async function Create({ searchParams }: PageProps<"/create">) {
      `may_organize` separately keeps the two from ever disagreeing, which is the
      kind of disagreement that quotes somebody a rate they were not granted. */
   const tier = db === null || user === null ? null : await tierOf(db, user.id);
+
+  const source = typeof template === "string" && editing === null && user
+    ? await ownedTemplate(template, user.id) : null;
+  if (template && !source) return <main>Only a linked organizer can reuse a completed hackathon.</main>;
 
   return (
     <main className="flex-1">
@@ -84,7 +89,7 @@ export default async function Create({ searchParams }: PageProps<"/create">) {
             </p>
           </div>
         ) : tier !== null ? (
-          <Wizard feeBps={FEE_BPS[tier]} userId={user.id} editing={editing} />
+          <Wizard key={source?.contract ?? "new"} source={source} feeBps={FEE_BPS[tier]} userId={user.id} editing={editing} />
         ) : (
           /* The same panel the footer and the landing card open, rather than a
              refusal. Somebody who reached this page wants exactly the thing the

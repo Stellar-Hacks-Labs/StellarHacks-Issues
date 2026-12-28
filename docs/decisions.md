@@ -551,6 +551,53 @@ voter reveal the half that suited them. `reveal_ballot` takes the list,
 `team_id` to `choices`. No ballot already sealed could be carried across: the
 total it was meant to place was never part of what its voter signed.
 
+## 26. A judge declares their own conflicts, and nothing guesses at them
+
+**The issue asked** for conflict declarations: judges declare, declarations are
+recorded with timestamps, conflicted scoring is prevented, and the declarations
+appear on the proof page.
+
+**Decided.** The declaration is the judge's own statement and the only input.
+The console asks before the scoresheets appear, the row's time is the database's
+`now()` rather than the client's, the sealed collection service refuses a
+scorecard from that judge for that project, and the proof page publishes every
+declaration from the reveal onwards.
+
+**Why nothing detects.** Automatic detection was the obvious missing half:
+shared repositories, shared employers, a social graph. It is out of scope and
+should stay there. A guess about somebody's relationships, published beside
+their name on a page whose whole argument is that nothing here needs to be taken
+on trust, would be worse than the gap it fills — and a judge cleared by the
+absence of a signal is a judge the product has vouched for without knowing
+anything.
+
+**Why the refusal lives in the sealer.** The console hides a declared project
+from the queue, which is a convenience; a card can arrive from anywhere. The
+service that builds the Merkle tree is the one place every card passes through,
+so that is where the declaration turns into a `409`. The contract still knows
+nothing about conflicts: it verifies an inclusion proof at the reveal, and a
+conflicted card that reached the tree would be counted. Keeping the refusal at
+the single gate in front of the tree is what makes that unreachable.
+
+**Why the public wait until phase five.** Before the reveal the scores are
+sealed and the panel is still working, and a public list of who declared what
+tells a team which judges are left to mark them. The wait is a policy against
+the phase the indexer recorded, so neither we nor the organizer can open the
+list early.
+
+**Why a declaration cannot be withdrawn.** No client role has a delete grant,
+and an update cannot move `declared_at` or change `judge`. A judge can correct
+the relationship and the note. The organizer cannot clear a declaration either,
+because an organizer who could clear one could clear the evidence of it; what
+they can do is reassign the project, which is what the Conflicts tab on the
+manage panel is for.
+
+**What it cost.** The proof page makes a weaker claim than a reader might want,
+and says so in the words on the page: these declarations were recorded before
+the scores opened and each one blocked that judge's card, which is not a check
+that every conflict was declared. Nobody can make the stronger claim, and
+pretending otherwise would be the one failure this feature exists to prevent.
+
 ---
 
 ## 26. Undirected leftover leaves through a declared surplus route
@@ -770,7 +817,82 @@ ballots, and public membership.
 
 ---
 
-## 35. A team may agree another split, and only unanimously
+## 35. GitHub repository verification is a badge, and optionally a gate
+
+**The gap was** that a submission carries a GitHub URL with nothing proving the
+team controls it. A free-text handle on a profile is a claim, not a proof.
+
+**Decided.** Profiles may optionally link a GitHub account through OAuth; the
+proved login lives in `github_links`, written only by the verifier. At submit
+and again at submission freeze the platform asks GitHub whether a team member's
+linked login owns the repository or is a collaborator. The standing is shown as
+a badge and hashed into `SubmissionMetadata.repository_verified`. The
+constitution freezes `require_verified_repository` so an organizer can turn that
+badge into a hard gate; the default is off.
+
+**Why.** Verification without a gate still helps judges. Making it compulsory
+for every event would block design tracks and teams that cannot open their
+repository yet. Freezing the gate with the rules means nobody discovers on the
+last evening that verification was expected.
+
+**Constitution version.** Ten, because the requirements gained the flag and
+the metadata gained the standing bit; every digest in `fixtures/` moved with it.
+
+---
+
+## 36. Judges get guidance that is locked, and a practice round that is not counted
+
+**The gap was** issue 74: a rubric was a name and a weight, so two judges could
+read "technical" two ways and nobody found out until the scores were in.
+
+**Decided, on guidance.** An organizer may write what each criterion means and
+up to five example scores for it. It is part of the event's authoritative text,
+so it is hashed into `metadata_hash` with the description and the rules, and the
+contract does not change. The key is added to the hashed document only when some
+guidance was written. An event locked before this keeps its digest. Teams see
+the same guidance on the event page that judges see beside each mark. As with
+the rest of the text, an edit after the lock is not refused; the event page and
+the judging panel say that the text no longer matches.
+
+**Decided, on calibration.** Between the lock and the start of judging, the
+organizer may give the judges up to five sample projects to mark. Practice marks
+live in `calibration_rounds` and `calibration_marks`, which only the service role
+can read and nothing that ranks, seals, indexes or pays refers to.
+`frontend/tests/calibration-isolation.test.ts` reads the source and fails if
+that stops being true. A practice mark is not a scorecard: it has no leaf, no
+scorecard signature and no team.
+
+**What judges see.** The average and the typical difference for each criterion,
+and only after the round closes. A figure that moved as each judge filed would
+give that judge's mark away. At least three judges have to have marked a sample,
+and both figures are rounded to the nearest five out of a hundred, so a judge on
+a small panel cannot solve for a colleague's mark. The organizer sees the same
+figures and how many judges have marked each sample.
+
+**What this costs.** The service role can read practice marks, so this privacy is
+the operator's promise and not a cryptographic one. That is acceptable for marks
+that decide nothing, and it is why the real ones are sealed instead.
+
+---
+
+## 37. A white-labelled page may change its look, and may not hide the proof
+
+**The gap was** PRD §7.2: white-label organizer installations.
+
+**Decided.** An organizer may save a logo, colours, and fonts from the faces
+the layout already loads. The save path reuses `lib/contrast.ts` and refuses
+text below 4.5:1 or an accent below 3:1. A custom domain maps to one hackathon
+or one organizer space only after a TXT record carries the claim token. Proof
+and constitution links stay on the canonical StelHacks path, and the hackathon
+layout always renders them. A theme has no field that can hide that link.
+
+**Why the check is on the server as well as in the form.** A form can be
+skipped. The handler calls the same planner and writes nothing when contrast
+fails.
+
+---
+
+## 38. A team may agree another split, and only unanimously
 
 **Amends decision 21.**
 
