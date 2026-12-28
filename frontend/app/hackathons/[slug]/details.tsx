@@ -124,6 +124,7 @@ export async function Details({
                     {canSponsor(rules, hackathon.phase) && (
                       <Sponsor
                         contractId={hackathon.contract_id}
+                        slug={hackathon.slug}
                         rules={rules}
                         phase={hackathon.phase}
                         positions={positions}
