@@ -39,6 +39,10 @@ interface Body {
   live_url?: string;
   demo_video_url?: string;
   contract_address?: string;
+  /** IPFS CID of the pinned metadata package, when pinning succeeded. */
+  content_cid?: string;
+  repository_verified?: boolean;
+  repository_verified_login?: string | null;
   /** Signed by a member of the team, over the challenge in `lib/organizer.ts`. */
   signature: string;
   issuedAt: number;
@@ -127,12 +131,23 @@ export async function POST(request: Request) {
     repository_url: text(body.repository_url),
     live_url: text(body.live_url),
     demo_video_url: text(body.demo_video_url),
+    repository_verified: body.repository_verified === true,
+    repository_verified_login:
+      typeof body.repository_verified_login === "string" &&
+      body.repository_verified_login.trim().length > 0
+        ? body.repository_verified_login.trim()
+        : null,
+    repository_verified_at: new Date().toISOString(),
     /* Refused rather than stored malformed. The column has the same check, and
        a row rejected by the database fails the whole write, taking a good
        description down with a typo in an optional field. */
     contract_address: looksLikeContract(String(body.contract_address ?? ""))
       ? String(body.contract_address)
       : null,
+    content_cid:
+      typeof body.content_cid === "string" && body.content_cid.trim().length > 0
+        ? body.content_cid.trim().replace(/^ipfs:\/\//, "")
+        : null,
   };
 
   async function save(what: Record<string, unknown>) {
@@ -185,6 +200,7 @@ const OPTIONAL_PRESENTATION_COLUMNS = new Set([
   "banner_url",
   "pitch_deck_url",
   "contract_address",
+  "content_cid",
 ]);
 
 function missingOptionalColumn(message: string): string | null {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ButtonLink, Measure } from "../../../../components/primitives";
+import { RepoBadge } from "../../../../components/repo-badge";
 import { Deck, Video } from "./media";
 import { findHackathon } from "../../../../../lib/chain";
 import { entriesOf } from "../../../../../lib/submissions";
@@ -164,16 +165,28 @@ export default async function ProjectPage({
                 )}
 
                 {project?.repositoryUrl != null && (
-                  <ButtonLink
-                    intent="quiet"
-                    href={project.repositoryUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full justify-center gap-2"
-                  >
-                    <Repo />
-                    GitHub
-                  </ButtonLink>
+                  <div className="grid gap-2">
+                    <ButtonLink
+                      intent="quiet"
+                      href={project.repositoryUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full justify-center gap-2"
+                    >
+                      <Repo />
+                      GitHub
+                    </ButtonLink>
+                    <RepoBadge
+                      standing={
+                        project.repositoryVerified === true
+                          ? "verified"
+                          : project.repositoryVerified === false
+                            ? "unverified"
+                            : null
+                      }
+                      login={project.repositoryVerifiedLogin}
+                    />
+                  </div>
                 )}
 
                 {/* Under the other two, because it is the one a reader follows

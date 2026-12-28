@@ -62,17 +62,19 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
 /**
  * The constitution shape this build understands.
  *
- * It is seven because undirected deposits beyond the prize table gained a
- * declared route out. A hackathon created before that has no surplus field,
- * and a build that assumed one would misread where leftover money goes. The
- * number is here rather than imported from the contract because nothing on
- * this side can import Rust; it has to match `CONSTITUTION_VERSION` in
+ * It is ten because a submission may demand that the named repository is
+ * proved to belong to a team member's linked GitHub account. A hackathon
+ * created before that has no such gate, and a build that assumed one would
+ * refuse entries the frozen rules never asked to verify. The number is here
+ * rather than imported from the contract because nothing on this side can
+ * import Rust; it has to match `CONSTITUTION_VERSION` in
  * `contracts/hackathon-core/src/constitution/document.rs`, and the fixtures
  * both languages read are what catch it when it does not.
  */
-export const CONSTITUTION_VERSION = 7;
+export const CONSTITUTION_VERSION = 10;
 
 export interface Rules {
+  claim?: { start: number; end: number };
   /**
    * Which shape of the document this is.
    *
@@ -81,6 +83,15 @@ export interface Rules {
    * contracts have no upgrade path, so an old event stays old forever.
    */
   version: number;
+  /**
+   * The digest of the authoritative-language text, as hex, or null when the
+   * document carries none.
+   *
+   * Zeroes are what events locked before content was hashed carry, and they
+   * read as null too: there is nothing to compare the page's text against.
+   * See `lib/content.ts` for what it covers and what it leaves out.
+   */
+  metadataHash: string | null;
   prizeAsset: string | null;
   /** Every tier added up, which is what a reader means by "the prize". */
   total: bigint;
@@ -97,6 +108,12 @@ export interface Rules {
    */
   judgeAddresses: string[];
   judgeQuorum: number;
+  appealWindow?: number;
+  judgeTracks?: { address: string; tracks: string[] }[];
+  /**
+   * What happens when a project finishes short of the announced quorum.
+   */
+  missingJudgeFallback: MissingJudgeFallback;
   /**
    * The address the rules allow to publish the sealed roots.
    *
@@ -131,6 +148,12 @@ export interface Rules {
    */
   votePower: number;
   maxChoices: number;
+  /**
+   * How ballots are cast. Zero is the points method every event before
+   * version nine ran; one is ranked preferences counted by Borda score;
+   * two is quadratic voting against a credit budget.
+   */
+  voteMethod: number;
   /**
    * How far each deadline may still move, as the rules announced it.
    *
@@ -191,6 +214,11 @@ export type SurplusRoute =
   | { kind: "return-to"; address: string }
   | { kind: "roll-forward"; address: string };
 
+export type MissingJudgeFallback =
+  | { kind: "exclude" }
+  | { kind: "rank-available"; floor: number }
+  | { kind: "reassign"; allowance: number };
+
 export async function rulesFor(contractId: string): Promise<Rules | null> {
   const rpcUrl = process.env["NEXT_PUBLIC_STELLAR_RPC_URL"];
   const passphrase = process.env["NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE"];
@@ -248,7 +276,11 @@ export async function rulesFor(contractId: string): Promise<Rules | null> {
   */
   const schedule = state?.["schedule"];
 
-  return shape(schedule === undefined ? constitution : { ...constitution, schedule });
+  const rules = shape(schedule === undefined ? constitution : { ...constitution, schedule });
+  const start = seconds(state?.["settlement_opened_at"]);
+  const period = seconds(field(constitution["discretion"], "prize_claim_period"));
+  if (start > 0 && period > 0) rules.claim = { start, end: start + period };
+  return rules;
 }
 
 /**
@@ -274,6 +306,7 @@ function shape(raw: Record<string, unknown>): Rules {
 
   return {
     version: Number(raw["version"] ?? 0),
+    metadataHash: digestOf(raw["metadata_hash"]),
     prizeAsset: typeof raw["prize_asset"] === "string" ? raw["prize_asset"] : null,
     total: tiers.reduce((sum, tier) => sum + tier.amount, BigInt(0)),
     tiers,
@@ -304,6 +337,14 @@ function shape(raw: Record<string, unknown>): Rules {
       .map((assignment) => field(assignment, "judge"))
       .filter((address): address is string => typeof address === "string"),
     judgeQuorum: Number(raw["judge_quorum"] ?? 0),
+    appealWindow: seconds(discretion["appeal_window"]),
+    judgeTracks: list(raw["judges"]).flatMap((assignment) => {
+      const address = field(assignment, "judge");
+      return typeof address === "string"
+        ? [{ address, tracks: list(field(assignment, "tracks")).map(String) }]
+        : [];
+    }),
+    missingJudgeFallback: fallbackOf(raw["missing_judge_fallback"]),
     sealer: sealerIn(raw["judging_mode"]),
     maxTeamSize: Number(teams["max_size"] ?? 0),
     multiTeamAllowed: teams["multi_team_allowed"] === true,
@@ -318,11 +359,13 @@ function shape(raw: Record<string, unknown>): Rules {
       liveUrl: ruleOf(needs["live_url"]),
       pitchDeck: ruleOf(needs["pitch_deck"]),
       deployedContract: ruleOf(needs["deployed_contract"]),
+      requireVerifiedRepository: needs["require_verified_repository"] === true,
     },
     judgeBps: Number(vote["judge_bps"] ?? 0),
     communityBps: Number(vote["community_bps"] ?? 0),
     votePower: Number(vote["power"] ?? 0),
     maxChoices: Number(vote["max_choices"] ?? 0),
+    voteMethod: voteMethodOf(vote["method"]),
     extensions: extensionsOf(raw["extensions"]),
     settlementDelay: delayOf(discretion["settlement"]),
     sponsorship: sponsorshipOf(raw["sponsorship"]),
@@ -384,6 +427,29 @@ function surplusOf(raw: unknown): SurplusRoute {
   }
 
   return { kind: "pro-rata" };
+}
+
+function fallbackOf(raw: unknown): MissingJudgeFallback {
+  if (raw === null || raw === undefined) {
+    return { kind: "exclude" };
+  }
+
+  if (typeof raw === "string" || typeof raw === "number") {
+    return { kind: "exclude" };
+  }
+
+  const tagged = raw as { tag?: string; values?: unknown };
+  const values = Array.isArray(tagged.values) ? tagged.values : [];
+  const number = Number(values[0] ?? 0);
+
+  if (tagged.tag === "RankAvailable" && Number.isFinite(number) && number > 0) {
+    return { kind: "rank-available", floor: number };
+  }
+  if (tagged.tag === "Reassign" && Number.isFinite(number) && number > 0) {
+    return { kind: "reassign", allowance: number };
+  }
+
+  return { kind: "exclude" };
 }
 
 /**
@@ -538,4 +604,39 @@ export function windowsOf(rules: Rules, now = Math.floor(Date.now() / 1000)): Wi
   }
 
   return windows;
+}
+
+/** A thirty two byte digest as hex, or null when it is absent or all zeroes. */
+function digestOf(value: unknown): string | null {
+  if (!(value instanceof Uint8Array) || value.length !== 32) {
+    return null;
+  }
+
+  const text = Array.from(value, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+  return /^0+$/.test(text) ? null : text;
+}
+
+/**
+ * Ranked preferences are one; everything else, including a document locked
+ * before the method existed, is the points ballot those events ran.
+ */
+function voteMethodOf(raw: unknown): number {
+  if (raw === 2 || raw === "2" || raw === "Quadratic") {
+    return 2;
+  }
+
+  if (typeof raw === "object" && raw !== null && (raw as { tag?: string }).tag === "Quadratic") {
+    return 2;
+  }
+
+  if (raw === 1 || raw === "1" || raw === "Ranked") {
+    return 1;
+  }
+
+  if (typeof raw === "object" && raw !== null && (raw as { tag?: string }).tag === "Ranked") {
+    return 1;
+  }
+
+  return 0;
 }

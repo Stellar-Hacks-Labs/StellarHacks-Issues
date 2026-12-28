@@ -54,6 +54,19 @@ export async function send(
   }
 
   try {
+    const { isContractAddress } = await import("./address");
+
+    if (isContractAddress(from)) {
+      const { sponsoredInvoke } = await import("./passkey/sign");
+
+      return sponsoredInvoke(
+        contractId,
+        method,
+        args.map((one) => one.value),
+        from,
+      );
+    }
+
     const [{ Contract, TransactionBuilder, BASE_FEE }, rpc, { signTransaction }] =
       await Promise.all([
         import("@stellar/stellar-sdk/base"),
@@ -262,6 +275,9 @@ const meanings: Record<number, string> = {
   41: "you have already applied",
   42: "your application has not been approved yet",
   44: "this submission is not eligible",
+  51: "this scorecard was already recorded",
+  53: "this hackathon is not running the judging mode that call belongs to",
+  57: "that disclosure does not open the commitment that was posted",
 };
 
 function readable(raw: string): string {

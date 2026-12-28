@@ -1841,6 +1841,105 @@ impl HackathonCore {
         Ok(weighted)
     }
 
+    /// Posts one strict-mode commitment during the judging window.
+    //
+    // The judge signs for the digest themselves. Nothing about the marks
+    // reaches the chain yet: the salt that blinds the scorecard stays with
+    // the judge until the disclose. Only the address the constitution named
+    // for this project's track may call this, and only once per project, so a
+    // second commitment cannot replace the first after the judge has seen how
+    // the rest of the bench is leaning.
+    pub fn commit_scorecard(
+        env: Env,
+        judge: Address,
+        team: u32,
+        commitment: BytesN<32>,
+    ) -> Result<(), Error> {
+        judge.require_auth();
+
+        let constitution = storage::load_constitution(&env)?;
+        if constitution.judging_mode.sealer().is_some() {
+            return Err(Error::WrongJudgingMode);
+        }
+
+        let state = storage::load_state(&env)?;
+        if state.phase != Phase::Judging {
+            return Err(Error::WrongPhase);
+        }
+        if env.ledger().timestamp() > state.schedule.judging_closes_at {
+            return Err(Error::DeadlinePassed);
+        }
+
+        let submission = storage::load_submission(&env, team)?;
+        if !Self::may_judge(&env, &constitution, &judge, &submission.track) {
+            return Err(Error::NotJudge);
+        }
+        if storage::has_recused(&env, &judge, team) {
+            return Err(Error::JudgeRecused);
+        }
+        if storage::has_commitment(&env, team, &judge) {
+            return Err(Error::ScorecardAlreadyRecorded);
+        }
+
+        storage::save_commitment(&env, team, &judge, &commitment);
+        events::scorecard_committed(&env, &judge, team, &commitment);
+
+        Ok(())
+    }
+
+    /// Opens one strict-mode commitment after the judging window.
+    //
+    // Anyone may call this and it needs no signature, for the same reason a
+    // sealed reveal needs none: the commitment is the authorization. A
+    // scorecard that does not open the posted digest is refused and leaves
+    // state untouched; one that does was written by the judge it names before
+    // the window closed. The tally path is the same as [`Self::reveal_score`],
+    // so the ranking cannot disagree between the two modes on the same marks.
+    pub fn disclose_scorecard(
+        env: Env,
+        scorecard: Scorecard,
+        salt: BytesN<16>,
+    ) -> Result<u32, Error> {
+        let constitution = storage::load_constitution(&env)?;
+        if constitution.judging_mode.sealer().is_some() {
+            return Err(Error::WrongJudgingMode);
+        }
+
+        if storage::load_state(&env)?.phase != Phase::Reveal {
+            return Err(Error::WrongPhase);
+        }
+
+        let commitment = storage::load_commitment(&env, scorecard.team, &scorecard.judge)?;
+        if !crate::commitments::matches(&env, &scorecard, &salt, &commitment) {
+            return Err(Error::CommitmentMismatch);
+        }
+
+        if storage::has_score(&env, scorecard.team, &scorecard.judge) {
+            return Err(Error::ScorecardAlreadyRecorded);
+        }
+
+        let submission = storage::load_submission(&env, scorecard.team)?;
+        if !Self::may_judge(&env, &constitution, &scorecard.judge, &submission.track) {
+            return Err(Error::NotJudge);
+        }
+        if storage::has_recused(&env, &scorecard.judge, scorecard.team) {
+            return Err(Error::JudgeRecused);
+        }
+
+        let track = Self::rubric_of(&env, &constitution, &submission.track)?;
+        let weighted = scorecard.weighted_total(&track)?;
+
+        storage::save_score(&env, scorecard.team, &scorecard.judge, weighted);
+
+        for entry in scorecard.scores.iter() {
+            storage::bump_criterion_tally(&env, scorecard.team, &entry.criterion, entry.score);
+        }
+
+        events::score_revealed(&env, &scorecard.judge, scorecard.team, weighted);
+
+        Ok(weighted)
+    }
+
     /// Seals every community ballot behind one digest.
     //
     // The same address that seals the scorecards seals the ballots, and for
@@ -1928,8 +2027,36 @@ impl HackathonCore {
             return Err(Error::VoterNotEligible);
         }
 
+        /* A voter who delegated before the snapshot has already spent their
+        ballot through the delegate. Counting a second ballot from the same
+        wallet would double the weight the snapshot froze. */
+        if storage::load_delegation(&env, &voter).is_some() {
+            return Err(Error::BallotMalformed);
+        }
+
         let constitution = storage::load_constitution(&env)?;
         validate_ballot(&choices, &constitution.vote)?;
+
+        let delegators = storage::load_delegators(&env, &voter);
+        let carries_delegated_weight = !delegators.is_empty();
+
+        /* Ranked preferences refuse a self-vote. The points method still
+        allows one, which is decision 25; ranked-choice is the module the
+        issue asked to close that door on, because a ranking of your own
+        project as first would otherwise buy the whole Borda first-place
+        score. Every team the voter belongs to is checked, including when
+        the rules allow more than one. */
+        if constitution.vote.ranked_preferences()
+            || constitution.vote.quadratic_credits()
+            || carries_delegated_weight
+        {
+            let membership = storage::load_membership(&env, &voter);
+            for choice in choices.iter() {
+                if membership.iter().any(|team| team == choice.team) {
+                    return Err(Error::BallotMalformed);
+                }
+            }
+        }
 
         /* Marked before the points are placed, so a ballot whose every choice
         turns out to be ruled out still uses the wallet up. */
@@ -1940,7 +2067,23 @@ impl HackathonCore {
             // project nobody entered is refused here rather than counted into
             // a total for a team that was never created.
             if storage::load_submission(&env, choice.team)?.is_valid() {
-                storage::add_vote_weight(&env, choice.team, choice.weight);
+                let weight = if constitution.vote.ranked_preferences() {
+                    crate::ballot::borda_points(choice.weight, constitution.vote.max_choices)
+                } else {
+                    /* Quadratic ballots tally the votes, not the credits those
+                    votes cost. The square was already checked against the
+                    budget; adding it again would count cost as influence. */
+                    choice.weight
+                };
+                let units = Self::delegated_units(
+                    &env,
+                    &voter,
+                    choice.team,
+                    &delegators,
+                    carries_delegated_weight,
+                );
+                let credited = weight.saturating_mul(units);
+                storage::add_vote_weight(&env, choice.team, credited);
             }
         }
 
@@ -1956,10 +2099,10 @@ impl HackathonCore {
     // order out itself, which is the difference between a result anybody can
     // reproduce and a result somebody announced.
     //
-    // Every project that was ruled out in screening, or that never reached the
-    // judge quorum, is left out of the ranking rather than placed last. Those
-    // are different situations from a project that was judged and came last,
-    // and the page shows which one applies.
+    // Every project that was ruled out in screening, or that fell short of the
+    // frozen missing-judge fallback's floor, is left out of the ranking rather
+    // than placed last. Those are different situations from a project that was
+    // judged and came last, and the page shows which one applies.
     //
     // A disqualification case still open holds this call back. Closing the
     // ranking around an entry whose standing is undecided would force the
@@ -2703,7 +2846,12 @@ impl HackathonCore {
             }
 
             let tally = storage::load_score_tally(env, team_id);
-            if quorum_binds && tally.count < constitution.judge_quorum {
+            if !crate::constitution::admits_to_ranking(
+                tally.count,
+                constitution.judge_quorum,
+                &constitution.missing_judge_fallback,
+                quorum_binds,
+            ) {
                 continue;
             }
 
@@ -2717,6 +2865,11 @@ impl HackathonCore {
                 community,
                 submitted_at: submission.submitted_at,
                 criterion_averages: Self::tie_break_averages(env, constitution, team_id),
+                under_fallback: crate::constitution::ranked_under_fallback(
+                    tally.count,
+                    constitution.judge_quorum,
+                    quorum_binds,
+                ),
             };
 
             // Insertion sort. Team counts are in the tens, and a sort a reader
@@ -2746,6 +2899,17 @@ impl HackathonCore {
                 results::compare(&above, &candidate, &constitution.tie_break).1
             };
 
+            if candidate.under_fallback {
+                let tally = storage::load_score_tally(env, candidate.team);
+                events::project_ranked_under_fallback(
+                    env,
+                    track,
+                    candidate.team,
+                    tally.count,
+                    constitution.judge_quorum,
+                );
+            }
+
             ranking.push_back(Placement {
                 team: candidate.team,
                 rank: index + 1,
@@ -2753,6 +2917,7 @@ impl HackathonCore {
                 judge_average: candidate.judge_average,
                 community: candidate.community,
                 decided_by,
+                under_fallback: candidate.under_fallback,
             });
         }
 
@@ -2812,6 +2977,11 @@ impl HackathonCore {
         storage::load_score_root(&env)
     }
 
+    /// One judge's strict-mode commitment for one project.
+    pub fn commitment(env: Env, team_id: u32, judge: Address) -> Result<BytesN<32>, Error> {
+        storage::load_commitment(&env, team_id, &judge)
+    }
+
     /// One judge's weighted total for one project, once revealed.
     pub fn score(env: Env, team_id: u32, judge: Address) -> Result<u32, Error> {
         storage::load_score(&env, team_id, &judge)
@@ -2869,6 +3039,150 @@ impl HackathonCore {
     /// The teams one person belongs to.
     pub fn membership(env: Env, who: Address) -> Vec<u32> {
         storage::load_membership(&env, &who)
+    }
+
+    /// Hands this voter's ballot to another eligible voter.
+    //
+    // Recorded publicly and only before the community vote opens. One hop:
+    // the delegate must not themselves have delegated, and a voter who
+    // already holds somebody else's weight cannot pass that weight on.
+    pub fn delegate_vote(env: Env, voter: Address, delegate: Address) -> Result<(), Error> {
+        voter.require_auth();
+
+        let state = storage::load_state(&env)?;
+        let constitution = storage::load_constitution(&env)?;
+        if !constitution.community_vote_enabled() {
+            return Err(Error::CommunityVoteDisabled);
+        }
+        if env.ledger().timestamp() >= state.schedule.community_vote_opens_at {
+            return Err(Error::DeadlinePassed);
+        }
+        if voter == delegate {
+            return Err(Error::VoterNotEligible);
+        }
+
+        let closes_at = state.schedule.registration_closes_at;
+        if !storage::load_registration(&env, &voter)?.may_vote(closes_at)
+            || !storage::load_registration(&env, &delegate)?.may_vote(closes_at)
+        {
+            return Err(Error::VoterNotEligible);
+        }
+
+        if storage::load_delegation(&env, &delegate).is_some() {
+            return Err(Error::VoterNotEligible);
+        }
+        if !storage::load_delegators(&env, &voter).is_empty() {
+            return Err(Error::VoterNotEligible);
+        }
+
+        if let Some(previous) = storage::load_delegation(&env, &voter) {
+            Self::drop_delegator(&env, &previous, &voter);
+        }
+
+        storage::save_delegation(&env, &voter, &delegate);
+        let mut holders = storage::load_delegators(&env, &delegate);
+        holders.push_back(voter.clone());
+        storage::save_delegators(&env, &delegate, &holders);
+
+        let mut log = storage::load_delegation_log(&env);
+        let mut replaced = false;
+        for index in 0..log.len() {
+            let (from, _) = log.get(index).unwrap();
+            if from == voter {
+                log.set(index, (voter.clone(), delegate.clone()));
+                replaced = true;
+                break;
+            }
+        }
+        if !replaced {
+            log.push_back((voter.clone(), delegate.clone()));
+        }
+        storage::save_delegation_log(&env, &log);
+
+        events::vote_delegated(&env, &voter, &delegate);
+        Ok(())
+    }
+
+    /// Takes a delegation back, but only before the snapshot.
+    pub fn revoke_delegation(env: Env, voter: Address) -> Result<(), Error> {
+        voter.require_auth();
+
+        let state = storage::load_state(&env)?;
+        if env.ledger().timestamp() >= state.schedule.community_vote_opens_at {
+            return Err(Error::DeadlinePassed);
+        }
+
+        let delegate = storage::load_delegation(&env, &voter).ok_or(Error::NotFound)?;
+        storage::clear_delegation(&env, &voter);
+        Self::drop_delegator(&env, &delegate, &voter);
+
+        let mut log = storage::load_delegation_log(&env);
+        let mut kept = Vec::new(&env);
+        for entry in log.iter() {
+            if entry.0 != voter {
+                kept.push_back(entry);
+            }
+        }
+        log = kept;
+        storage::save_delegation_log(&env, &log);
+
+        events::vote_delegation_revoked(&env, &voter, &delegate);
+        Ok(())
+    }
+
+    /// Who this voter currently delegates to.
+    pub fn delegation(env: Env, voter: Address) -> Option<Address> {
+        storage::load_delegation(&env, &voter)
+    }
+
+    /// How many voters currently delegate to this address.
+    pub fn delegated_weight(env: Env, delegate: Address) -> u32 {
+        storage::load_delegators(&env, &delegate).len()
+    }
+
+    /// Every delegation still in force, as voter and delegate.
+    pub fn delegations(env: Env) -> Vec<(Address, Address)> {
+        storage::load_delegation_log(&env)
+    }
+
+    fn drop_delegator(env: &Env, delegate: &Address, voter: &Address) {
+        let holders = storage::load_delegators(env, delegate);
+        let mut kept = Vec::new(env);
+        for holder in holders.iter() {
+            if holder != *voter {
+                kept.push_back(holder);
+            }
+        }
+        storage::save_delegators(env, delegate, &kept);
+    }
+
+    /// One for the delegate, plus every delegator who is not on this team.
+    fn delegated_units(
+        env: &Env,
+        voter: &Address,
+        team: u32,
+        delegators: &Vec<Address>,
+        carries_delegated_weight: bool,
+    ) -> u32 {
+        let mut units = 1u32;
+        /* Points ballots still allow a self-vote. Only a ballot that also
+        carries somebody else's weight drops the delegate's own unit on a
+        project they belong to, and that ballot is already refused above. */
+        if carries_delegated_weight {
+            let own = storage::load_membership(env, voter);
+            if own.iter().any(|held| held == team) {
+                units = 0;
+            }
+        }
+
+        for delegator in delegators.iter() {
+            let membership = storage::load_membership(env, &delegator);
+            if !membership.iter().any(|held| held == team) {
+                units = units.saturating_add(1);
+            }
+        }
+
+        units
     }
 
     /// Whether this person may cast a community ballot.

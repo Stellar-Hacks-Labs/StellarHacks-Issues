@@ -7,16 +7,18 @@ import { useEffect, useRef, useState } from "react";
 import { Measure } from "../../../components/primitives";
 import { CommitButton } from "../../../components/commit-button";
 import { ImagePicker } from "../../../create/image-picker";
+import { RepoBadge } from "../../../components/repo-badge";
 import { uploadDeck } from "../../../../lib/artwork";
 import { SpecHeading } from "../../../components/spec";
 import { useWallet } from "../../../components/wallet-context";
 import { arg, send, type Sent } from "../../../../lib/send";
-import { challengeFor } from "../../../../lib/organizer";
+import { challengeFor } from "../../../../lib/organizer-challenge";
 import { metadataHash, standingOf, type Standing } from "../../../../lib/participate";
 import { proveAddressHex } from "../../../../lib/wallet";
 import type { Track } from "../../../../lib/rules";
 import type { FieldRule, SubmissionFields } from "../../../../lib/constitution";
 import { titleOf } from "../../../../lib/words";
+import type { VerificationStanding } from "../../../../lib/github-verification";
 
 /**
  * Entering a project, on a page of its own.
@@ -73,6 +75,8 @@ export function SubmitForm({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [chainAccepted, setChainAccepted] = useState(false);
+  /** CID recorded at freeze time so a retry of the off-chain save keeps it. */
+  const [contentCid, setContentCid] = useState<string | null>(null);
 
   const [track, setTrack] = useState(tracks[0]?.id ?? "");
   const [title, setTitle] = useState("");
@@ -86,6 +90,8 @@ export function SubmitForm({
   const [repo, setRepo] = useState("");
   const [live, setLive] = useState("");
   const [video, setVideo] = useState("");
+  const [repoStanding, setRepoStanding] = useState<VerificationStanding | "checking" | null>(null);
+  const [repoLogin, setRepoLogin] = useState<string | null>(null);
 
   const address = wallet?.address ?? null;
 
@@ -105,6 +111,59 @@ export function SubmitForm({
     };
   }, [contractId, address]);
 
+  useEffect(() => {
+    let alive = true;
+    const url = repo.trim();
+
+    if (url.length === 0 || requires.repository === "unasked") {
+      setRepoStanding(null);
+      setRepoLogin(null);
+      return;
+    }
+
+    setRepoStanding("checking");
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const answered = await fetch("/api/github/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ repositoryUrl: url }),
+          });
+          const body = (await answered.json()) as {
+            standing?: VerificationStanding;
+            matchedLogin?: string | null;
+            verified?: boolean;
+          };
+
+          if (!alive) {
+            return;
+          }
+
+          if (!answered.ok || body.standing === undefined) {
+            setRepoStanding("unchecked");
+            setRepoLogin(null);
+            return;
+          }
+
+          setRepoStanding(body.standing);
+          setRepoLogin(body.matchedLogin ?? null);
+        } catch {
+          if (alive) {
+            setRepoStanding("unchecked");
+            setRepoLogin(null);
+          }
+        }
+      })();
+    }, 400);
+
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [repo, requires.repository]);
+
   const team = standing?.teams[0] ?? null;
   /* Demanded and empty is the only thing that holds a submission back. A field
      that was never asked for is not checked at all, and one merely offered
@@ -112,6 +171,7 @@ export function SubmitForm({
   const missing = (rule: FieldRule, value: string) =>
     rule === "required" && value.trim().length === 0;
 
+  const repoVerified = repoStanding === "verified";
   const ready =
     title.trim().length > 0 &&
     track.length > 0 &&
@@ -119,9 +179,14 @@ export function SubmitForm({
     !missing(requires.liveUrl, live) &&
     !missing(requires.demoVideo, video) &&
     !missing(requires.pitchDeck, deck) &&
-    !missing(requires.deployedContract, deployed);
+    !missing(requires.deployedContract, deployed) &&
+    (!requires.requireVerifiedRepository || repoVerified);
 
-  async function saveProject(address: string, teamId: number): Promise<string | null> {
+  async function saveProject(
+    address: string,
+    teamId: number,
+    cid: string | null = contentCid,
+  ): Promise<string | null> {
     if (userId === null) {
       return "Your entry is on-chain, but its title, description and artwork need a signed-in StelHacks account before they can be saved.";
     }
@@ -145,6 +210,9 @@ export function SubmitForm({
           repository_url: repo.trim(),
           live_url: live.trim(),
           demo_video_url: video.trim(),
+          content_cid: cid ?? undefined,
+          repository_verified: repoVerified,
+          repository_verified_login: repoLogin,
           issuedAt,
           signature: await proveAddressHex(
             address,
@@ -200,21 +268,33 @@ export function SubmitForm({
              can make compulsory has to be covered by the digest, or an event
              could require a deck and have nothing to hold the team to. */
           deck: deck.trim(),
+          /* Freeze-time standing belongs in the digest so a stranger recomputing
+             the hash sees the same badge the chain pinned. */
+          repository_verified: repoVerified ? "true" : "false",
         }).filter(([, value]) => value.length > 0),
       );
 
       const digest = await metadataHash(pinned);
 
       /*
-        The URI is public contract state, so it must never be the repository or
-        another private submission field. It points back to the StelHacks page
-        instead; that page reads the write-up through RLS and therefore keeps
-        the same Public / Participants / Restricted rule as the gallery.
+        Pin the canonical JSON (and assets) so a stranger can fetch the bytes
+        from an IPFS gateway and recompute the digest without this API. When
+        pinning is unavailable the contract URI falls back to the project page.
       */
-      const projectUri = new URL(
+      let projectUri = new URL(
         `/hackathons/${encodeURIComponent(slug)}/projects/${team}`,
         window.location.origin,
       ).toString();
+      let frozenCid = contentCid;
+
+      if (userId !== null) {
+        const pin = await pinPackage(address, team, pinned);
+        if (pin !== null) {
+          frozenCid = pin.cid;
+          setContentCid(pin.cid);
+          projectUri = pin.uri;
+        }
+      }
 
       const outcome: Sent = await send(
         contractId,
@@ -237,11 +317,23 @@ export function SubmitForm({
       }
 
       setChainAccepted(true);
+
+      /* A failed description write no longer masquerades as success. The
+         on-chain entry is already safe, and the next press retries only this
+         off-chain half instead of asking the wallet to submit it again. */
+      const saveError = await saveProject(address, team, frozenCid);
+
+      if (saveError !== null) {
+        setFailed(saveError);
+        setBusy(false);
+
+        return;
+      }
+
+      router.push(`/hackathons/${slug}?tab=projects`);
+      return;
     }
 
-    /* A failed description write no longer masquerades as success. The
-       on-chain entry is already safe, and the next press retries only this
-       off-chain half instead of asking the wallet to submit it again. */
     const saveError = await saveProject(address, team);
 
     if (saveError !== null) {
@@ -252,6 +344,57 @@ export function SubmitForm({
     }
 
     router.push(`/hackathons/${slug}?tab=projects`);
+  }
+
+  async function pinPackage(
+    member: string,
+    teamId: number,
+    fields: Record<string, string>,
+  ): Promise<{ cid: string; uri: string } | null> {
+    if (userId === null) {
+      return null;
+    }
+
+    try {
+      const issuedAt = Math.floor(Date.now() / 1000);
+      const response = await fetch("/api/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contract: contractId,
+          teamId,
+          title: fields["title"] ?? title.trim(),
+          summary: fields["summary"],
+          description: fields["description"],
+          contract_address: fields["contract_address"],
+          repository: fields["repository"],
+          live: fields["live"],
+          video: fields["video"],
+          deck: fields["deck"],
+          logo_url: logo,
+          banner_url: banner,
+          pitch_deck_url: deck,
+          issuedAt,
+          signature: await proveAddressHex(
+            member,
+            challengeFor(contractId, userId, issuedAt, "team"),
+          ),
+        }),
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const body = (await response.json()) as { cid?: unknown; uri?: unknown };
+      if (typeof body.cid !== "string" || typeof body.uri !== "string") {
+        return null;
+      }
+
+      return { cid: body.cid, uri: body.uri };
+    } catch {
+      return null;
+    }
   }
 
   if (!known) {
@@ -386,14 +529,30 @@ export function SubmitForm({
 
           <Part number={4} title="Deliverables">
             {requires.repository !== "unasked" && (
-              <Field
-                label="Repository"
-                value={repo}
-                onChange={setRepo}
-                placeholder="https://github.com/…"
-                icon={<GitHub />}
-                optional={requires.repository === "optional"}
-              />
+              <div className="grid gap-2">
+                <Field
+                  label="Repository"
+                  value={repo}
+                  onChange={setRepo}
+                  placeholder="https://github.com/…"
+                  icon={<GitHub />}
+                  optional={requires.repository === "optional"}
+                />
+                {repoStanding === "checking" ? (
+                  <p className="text-[0.875rem] text-ink-faint">Checking GitHub ownership…</p>
+                ) : (
+                  <RepoBadge
+                    standing={repoStanding === "checking" ? null : repoStanding}
+                    login={repoLogin}
+                  />
+                )}
+                {requires.requireVerifiedRepository && !repoVerified && repo.trim().length > 0 && (
+                  <p className="text-[0.875rem] text-broken">
+                    This event requires a repository owned or collaborated on by a
+                    team member with a linked GitHub account.
+                  </p>
+                )}
+              </div>
             )}
 
             {requires.liveUrl !== "unasked" && (

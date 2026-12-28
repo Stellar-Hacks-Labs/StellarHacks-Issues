@@ -52,6 +52,16 @@ export const ROUTES: RouteDefinition[] = [
     name: 'Project Detail',
   },
   {
+    budgetKey: '/hackathons/[slug]/showcase',
+    url: '/hackathons/example-hackathon/showcase',
+    name: 'Project Showcase',
+  },
+  {
+    budgetKey: '/embed/[slug]',
+    url: '/embed/example-hackathon',
+    name: 'Showcase Widget',
+  },
+  {
     budgetKey: '/statistics',
     url: '/statistics',
     name: 'Statistics',

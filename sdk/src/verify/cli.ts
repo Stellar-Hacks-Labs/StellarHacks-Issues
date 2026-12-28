@@ -17,6 +17,7 @@ import { buildReport, formatJson, formatText } from "./report.js";
 import { checkRoots } from "./roots.js";
 import { loadHackathon } from "./rpc.js";
 import { checkClaimedRound } from "./tlock.js";
+import { checkSubmissionHashes } from "./submissions.js";
 
 export async function run(argv: readonly string[]): Promise<number> {
   const args = parseArgs(argv);
@@ -46,6 +47,14 @@ export async function run(argv: readonly string[]): Promise<number> {
       publishedHash: loaded.publishedHash,
     }),
   );
+
+  if (loaded.submissions.length > 0) {
+    checks.push(
+      ...(await checkSubmissionHashes(loaded.submissions, {
+        gateway: args.ipfsGateway,
+      })),
+    );
+  }
 
   if (disclosures.scorecards.length > 0 || disclosures.ballots.length > 0) {
     checks.push(...checkRoots(disclosures, loaded.roots));

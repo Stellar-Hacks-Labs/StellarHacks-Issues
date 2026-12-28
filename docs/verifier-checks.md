@@ -54,3 +54,15 @@ period — no sealer API and no Drand HTTP call.
 
 **Fail means.** The claimed reveal round does not follow from the locked
 deadline, so early readability cannot be ruled out from public data alone.
+
+## `submission.hash.<team>`
+
+**Proves.** Fetching `metadata.json` from the CID in the on-chain `ipfs://`
+URI (via `--ipfs-gateway`) and SHA-256 hashing those bytes yields the digest
+the contract stored for that team. No StelHacks API call is involved.
+
+**Fail means.** The pinned bytes are not the text that was hashed at submit
+time, the gateway served different content, or the URI does not resolve.
+
+Entries whose URI is not `ipfs://` are skipped so older hackathons still
+verify.

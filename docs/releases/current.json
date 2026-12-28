@@ -1,0 +1,16 @@
+{
+  "release_tag": null,
+  "network": "testnet",
+  "built_at": null,
+  "contracts": {
+    "hackathon-core": {
+      "wasm_file": "hackathon_core.wasm",
+      "wasm_hash": "4bf32e95b0758cc6af291bf4e91f86dba1bad8c7e81926479f6404af73c7ec1c"
+    },
+    "prize-vault": {
+      "wasm_file": "prize_vault.wasm",
+      "wasm_hash": "afc98888d9321be76160951ce072b52f08c7f3a6a0e29ee1ac9e3c0aa4783ffb"
+    }
+  },
+  "notes": "Until a release tag is cut and the release-wasm workflow publishes hashes.json, this file records the testnet digests from docs/deployments.md so the proof page has a stable Wasm hash and (once set) release tag to show."
+}

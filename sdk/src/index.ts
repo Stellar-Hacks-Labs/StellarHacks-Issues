@@ -13,12 +13,30 @@
 
 export * as merkle from "./merkle.js";
 export {
+  CONTENT_DOMAIN,
+  CONTENT_LANGUAGES,
+  canonicalContent,
+  hashContent,
+  isContentLanguage,
+  resolveText,
+  type ContentLanguage,
+  type ContentVersion,
+  type LocalizedContent,
+  type ResolvedText,
+} from "./content.js";
+export {
   encode,
   hashConstitution,
   hashSubmissionMetadata,
   scorecardLeaf,
   ballotLeaf,
 } from "./hashing.js";
+export {
+  scorecardCommitment,
+  commitmentMatches,
+  randomSalt,
+  type Salt,
+} from "./strict.js";
 export {
   signScorecard,
   signedPayload,
@@ -36,6 +54,7 @@ export {
   type UnknownEvent,
   type RawEvent,
 } from "./events.js";
+export { bordaPoints, quadraticCost, quadraticFits } from "./verify/ballots.js";
 export {
   rankTrack,
   compare,
@@ -53,10 +72,27 @@ export {
 } from "./results.js";
 export { validateSubmission, type SubmissionProblem } from "./submission.js";
 export {
+  repositoryOf,
+  verifyRepositoryControl,
+  freezeRepositoryVerification,
+  githubAsk,
+  type RepositoryRef,
+  type GitHubAsk,
+  type VerificationStanding,
+  type VerificationResult,
+} from "./github-verification.js";
+export {
   labelSurplus,
   surplusDestination,
   type SurplusRoute,
 } from "./surplus.js";
+export {
+  admitsToRanking,
+  labelFallback,
+  rankedUnderFallback,
+  scoresRequired,
+  type MissingJudgeFallback,
+} from "./fallback.js";
 export { toHex, fromHex } from "./hex.js";
 export { spec } from "./spec.js";
 export type { Digest } from "./merkle.js";
@@ -102,3 +138,23 @@ export type {
 } from "hackathon-core";
 
 export * as verify from "./verify/index.js";
+export * as pin from "./pin/index.js";
+export {
+  PIN_FORMAT,
+  PIN_VERSION,
+  METADATA_PATH,
+  buildPinFiles,
+  hashCanonicalMetadata,
+  encodeCanonicalMetadata,
+  createPinningBackend,
+  pinningConfigFromEnv,
+  fetchPinnedMetadata,
+  publicFetchUrl,
+  parseIpfsUri,
+  ipfsUri,
+  MemoryPinningBackend,
+  type CanonicalFields,
+  type PinResult,
+  type PinningBackend,
+  type PinningConfig,
+} from "./pin/index.js";

@@ -1,4 +1,5 @@
 import { db } from "../supabase.js";
+import { pushNotifications } from "./push.js";
 
 export interface NotificationRow { recipient: string; contract_id: string; event_key: string; type: string; message: string }
 export async function writeNotifications(rows: NotificationRow[]) {
@@ -17,6 +18,11 @@ export async function writeNotifications(rows: NotificationRow[]) {
   const disabled = new Set((preferences.data ?? []).filter((preference) => preference.enabled === false).map((preference) => `${preference.user_id}:${preference.type}`));
   const insertable = candidates.filter((row) => !disabled.has(`${row.user_id}:${row.type}`));
   if (insertable.length === 0) return;
-  const { error } = await db.from("notifications").upsert(insertable, { onConflict: "user_id,event_key,type", ignoreDuplicates: true });
+  const { data, error } = await db.from("notifications")
+    .upsert(insertable, { onConflict: "user_id,event_key,type", ignoreDuplicates: true })
+    .select("user_id");
   if (error) throw new Error(`could not write notifications: ${error.message}`);
+  await pushNotifications((data ?? []).map((row) => row.user_id)).catch(() => {
+    console.warn("Browser notification delivery could not start.");
+  });
 }
