@@ -24,6 +24,8 @@ import { fromRows } from "../../../../lib/conflicts";
 import { serverClient } from "../../../../lib/supabase/server";
 import { Conflicts } from "./conflicts";
 import { delegationsOf } from "../../../../lib/delegations";
+import { canonicalConstitution, canonicalProof } from "../../../../lib/domain";
+import { canonicalOrigin } from "../../../../lib/white-label";
 
 /**
  * The whole receipt, on one page.
@@ -96,11 +98,21 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
           </Link>
         </p>
 
+        <p className="mt-4 text-[0.9375rem]">
+          <a className="underline underline-offset-4" href={canonicalProof(slug, canonicalOrigin())}>
+            Canonical proof
+          </a>
+          <span aria-hidden="true"> · </span>
+          <a className="underline underline-offset-4" href={canonicalConstitution(slug, canonicalOrigin())}>
+            Canonical constitution
+          </a>
+        </p>
+
         <OfflineCopy key={slug} slug={slug} />
 
         <div className="mt-10 grid gap-6">
           <AuditCheckpoint contract={contract} />
-          <Section title="The rules">
+          <Section title="The rules" id="rules">
             <Line
               label="Rules digest"
               said="A fingerprint of the frozen rules. Rebuild them from the public page, hash them, and compare."
@@ -374,10 +386,18 @@ async function declarationsOf(contract: string) {
   return fromRows(data ?? []);
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  id,
+  children,
+}: {
+  title: string;
+  id?: string;
+  children: React.ReactNode;
+}) {
   return (
     <Card>
-      <h2 className="text-[1.25rem]">{title}</h2>
+      <h2 id={id} className="text-[1.25rem]">{title}</h2>
 
       <div className="mt-5 grid gap-5">{children}</div>
     </Card>
