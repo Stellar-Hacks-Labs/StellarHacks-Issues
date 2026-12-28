@@ -769,7 +769,30 @@ ballots, and public membership.
 
 ---
 
-## 36. A white-labelled page may change its look, and may not hide the proof
+## 35. GitHub repository verification is a badge, and optionally a gate
+
+**The gap was** that a submission carries a GitHub URL with nothing proving the
+team controls it. A free-text handle on a profile is a claim, not a proof.
+
+**Decided.** Profiles may optionally link a GitHub account through OAuth; the
+proved login lives in `github_links`, written only by the verifier. At submit
+and again at submission freeze the platform asks GitHub whether a team member's
+linked login owns the repository or is a collaborator. The standing is shown as
+a badge and hashed into `SubmissionMetadata.repository_verified`. The
+constitution freezes `require_verified_repository` so an organizer can turn that
+badge into a hard gate; the default is off.
+
+**Why.** Verification without a gate still helps judges. Making it compulsory
+for every event would block design tracks and teams that cannot open their
+repository yet. Freezing the gate with the rules means nobody discovers on the
+last evening that verification was expected.
+
+**Constitution version.** Ten, because the requirements gained the flag and
+the metadata gained the standing bit; every digest in `fixtures/` moved with it.
+
+---
+
+## 37. A white-labelled page may change its look, and may not hide the proof
 
 **The gap was** PRD §7.2: white-label organizer installations.
 

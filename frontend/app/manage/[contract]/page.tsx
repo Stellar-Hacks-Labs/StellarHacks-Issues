@@ -1,3 +1,4 @@
+import { ownedTemplate } from "../../../lib/owned-template";
 import { Console } from "./console";
 import { Measure } from "../../components/primitives";
 import { currentUser } from "../../../lib/supabase/server";
@@ -37,6 +38,7 @@ export default async function Manage({
     currentUser(),
   ]);
 
+  const reusable = user && await ownedTemplate(contract, user.id).catch(() => null);
   return (
     <main className="flex-1">
       {/* The measure the public hackathon page uses, not the narrower column
@@ -44,6 +46,7 @@ export default async function Manage({
           banner, and holding it to a reading width left the whole thing in the
           middle of the screen with paper down both sides. */}
       <Measure wide className="py-10 pb-24 sm:py-12">
+        {reusable && <Link className="underline" href={`/create?template=${contract}`}>Use as template</Link>}
         <p className="mb-6">
           <Link className="underline" href={`/manage/${contract}/analytics`}>
             View analytics
