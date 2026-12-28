@@ -1,4 +1,10 @@
-import { CONTENT_LANGUAGES, isContentLanguage, type ContentLanguage } from "./content";
+import {
+  CONTENT_LANGUAGES,
+  isContentLanguage,
+  type ContentLanguage,
+  type JudgingGuidance,
+} from "./content";
+import { planGuidance } from "./guidance";
 
 /**
  * What a request may change about an event's words, checked before anything is
@@ -20,6 +26,7 @@ export interface ContentBody {
   rules?: unknown;
   translations?: unknown;
   track_descriptions?: unknown;
+  judging_guidance?: unknown;
 }
 
 export interface TranslationWrite {
@@ -35,11 +42,18 @@ export interface TrackWrite {
   description: string | null;
 }
 
+interface ContentPatch {
+  content_language?: ContentLanguage;
+  rules?: string | null;
+  /** The whole of the guidance, replacing what was there. Null when none is left. */
+  judging_guidance?: JudgingGuidance | null;
+}
+
 export type ContentPlan =
   | {
       ok: true;
       /** Columns of the event row itself. */
-      patch: { content_language?: ContentLanguage; rules?: string | null };
+      patch: ContentPatch;
       translations: TranslationWrite[];
       tracks: TrackWrite[];
     }
@@ -50,7 +64,7 @@ export type ContentPlan =
  *   request may be changing in the same call.
  */
 export function planContent(body: ContentBody, current: ContentLanguage): ContentPlan {
-  const patch: { content_language?: ContentLanguage; rules?: string | null } = {};
+  const patch: ContentPatch = {};
   let authoritative = current;
 
   if (body.content_language !== undefined) {
@@ -68,6 +82,16 @@ export function planContent(body: ContentBody, current: ContentLanguage): Conten
     }
 
     patch.rules = body.rules.trim().length === 0 ? null : body.rules;
+  }
+
+  if (body.judging_guidance !== undefined) {
+    const planned = planGuidance(body.judging_guidance);
+
+    if (!planned.ok) {
+      return refuse(planned.error);
+    }
+
+    patch.judging_guidance = planned.guidance;
   }
 
   const translations: TranslationWrite[] = [];

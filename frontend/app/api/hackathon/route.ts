@@ -318,18 +318,20 @@ async function metadataOf(contract: string): Promise<Record<string, unknown> | n
   const headers = { apikey: anon, Authorization: `Bearer ${anon}` };
   const at = encodeURIComponent(contract);
 
-  /* The language columns first, and the older set if they are not there: a
-     database one migration behind would otherwise fail the whole read and make
-     an event that exists look as though it does not. */
-  let answer = await fetch(
-    `${url}/rest/v1/hackathons?contract_id=eq.${at}&select=${columns},content_language,rules`,
-    { headers },
-  ).catch(() => null);
+  /* The newest columns first, then the older sets: a database one migration
+     behind would otherwise fail the whole read and make an event that exists
+     look as though it does not. */
+  let answer: Response | null = null;
 
-  if (answer === null || !answer.ok) {
-    answer = await fetch(`${url}/rest/v1/hackathons?contract_id=eq.${at}&select=${columns}`, {
-      headers,
-    }).catch(() => null);
+  for (const newer of [",content_language,rules,judging_guidance", ",content_language,rules", ""]) {
+    answer = await fetch(
+      `${url}/rest/v1/hackathons?contract_id=eq.${at}&select=${columns}${newer}`,
+      { headers },
+    ).catch(() => null);
+
+    if (answer?.ok === true) {
+      break;
+    }
   }
 
   if (answer === null || !answer.ok) {

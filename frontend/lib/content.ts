@@ -1,4 +1,5 @@
 import { db } from "./chain";
+import { readGuidance } from "./guidance";
 
 /**
  * The words of a hackathon in more than one language, and the one that counts.
@@ -29,7 +30,23 @@ export interface ContentVersion {
   rules?: string;
   /** Keyed by the track's symbol, as it is on chain. */
   tracks?: Record<string, string>;
+  guidance?: JudgingGuidance;
 }
+
+/** An example of what one mark looks like, on the contract's nought to a hundred scale. */
+export interface Anchor {
+  score: number;
+  example: string;
+}
+
+/** What the organizer says about scoring one criterion. */
+export interface CriterionGuidance {
+  text?: string;
+  anchors?: Anchor[];
+}
+
+/** Guidance by track symbol, then by criterion symbol. */
+export type JudgingGuidance = Record<string, Record<string, CriterionGuidance>>;
 
 export interface LocalizedContent {
   authoritative: ContentLanguage;
@@ -58,14 +75,44 @@ export function canonicalContent(language: ContentLanguage, version: ContentVers
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([id, description]) => ({ id, description }));
 
+  /* Present only when there is some, so events locked before guidance existed
+     keep the digest they were locked with. */
+  const guidance = canonicalGuidance(version.guidance);
+
   return new TextEncoder().encode(
     `${CONTENT_DOMAIN}${JSON.stringify({
       language,
       description: normal(version.description),
       rules: normal(version.rules),
       tracks,
+      ...(guidance.length > 0 ? { guidance } : {}),
     })}`,
   );
+}
+
+/** Guidance in one order, whatever order it was typed or stored in. */
+function canonicalGuidance(guidance: JudgingGuidance | undefined) {
+  return Object.entries(guidance ?? {})
+    .map(([track, criteria]) => ({
+      track,
+      criteria: Object.entries(criteria)
+        .map(([criterion, said]) => ({
+          criterion,
+          text: normal(said.text),
+          anchors: (said.anchors ?? [])
+            .map(({ score, example }) => ({ score, example: normal(example) }))
+            .filter(({ example }) => example.length > 0)
+            .sort((a, b) => a.score - b.score || order(a.example, b.example)),
+        }))
+        .filter(({ text, anchors }) => text.length > 0 || anchors.length > 0)
+        .sort((a, b) => order(a.criterion, b.criterion)),
+    }))
+    .filter(({ criteria }) => criteria.length > 0)
+    .sort((a, b) => order(a.track, b.track));
+}
+
+function order(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** The 32 bytes the constitution stores as `metadata_hash`, over the authoritative text alone. */
@@ -210,7 +257,7 @@ export async function loadContent(
     return empty;
   }
 
-  const [event, translations, tracks] = await Promise.all([
+  const [event, translations, tracks, guidance] = await Promise.all([
     db
       .from("hackathons")
       .select("content_language, description, rules")
@@ -218,6 +265,9 @@ export async function loadContent(
       .maybeSingle(),
     db.from("hackathon_translations").select("language, description, rules").eq("contract_id", contractId),
     db.from("track_descriptions").select("track, language, description").eq("contract_id", contractId),
+    /* Asked for by itself, so a database without this column loses the guidance
+       and not the description and rules beside it. */
+    db.from("hackathons").select("judging_guidance").eq("contract_id", contractId).maybeSingle(),
   ]);
 
   if (event.error !== null || event.data === null) {
@@ -232,6 +282,7 @@ export async function loadContent(
     [authoritative]: {
       description: event.data.description ?? undefined,
       rules: event.data.rules ?? undefined,
+      guidance: readGuidance(guidance.data?.judging_guidance),
     },
   };
 
