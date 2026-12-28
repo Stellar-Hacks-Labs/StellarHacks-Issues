@@ -925,6 +925,33 @@ out can sign an equal split, which then holds.
 
 ---
 
+## 39. A prize position may be split into an immediate payment and milestones
+
+**The gap was** PRD §7.2: a sponsor sometimes wants part of a prize paid only
+after the winner ships.
+
+**Decided.** The constitution may freeze a `follow_on` plan per prize position.
+The immediate slice is what ordinary settlement pays. Each milestone names an
+amount, a description hash, a deadline, and how many judges must approve on
+top of the organizer. Evidence, approval, rejection and payment are recorded
+in order, and the proof page reads that log. A rejected milestone cannot be
+paid. After the deadline, whatever of the frozen amount is still in the vault
+returns along the unclaimed refund route. Closure waits until every milestone
+is paid, rejected and expired, or otherwise closed because the position itself
+was returned. No payment may take the running total past the amount frozen at
+the lock.
+
+**Why the vault still has to reach zero.** Holding a milestone open forever
+would leave money nobody can move. The deadline is what makes the remainder
+returnable, and `complete` refuses while any milestone is still open.
+
+**What it cost.** `CONSTITUTION_VERSION` moved to eleven, and every digest in
+`fixtures/constitution.*` moved with it. An empty follow-on table hashes as
+part of the new document; events locked before this version stay on the old
+shape.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, whether one person can be in more than one team.

@@ -106,7 +106,7 @@ mod test {
     use crate::fixtures::{sample_constitution, sample_metadata, HOUR};
     use crate::submission::FieldRule;
     use soroban_sdk::testutils::Address as _;
-    use soroban_sdk::{symbol_short, vec, Address, String};
+    use soroban_sdk::{symbol_short, vec, Address, BytesN, String};
 
     #[test]
     fn the_same_constitution_always_hashes_the_same() {
@@ -245,9 +245,29 @@ mod test {
         changed.schedule.submission_closes_at += HOUR;
         assert_ne!(hash_constitution(&env, &changed), original, "schedule");
 
-        let mut changed = base;
+        let mut changed = base.clone();
         changed.extensions.max_extensions_per_deadline = 3;
         assert_ne!(hash_constitution(&env, &changed), original, "extensions");
+
+        let mut changed = base;
+        changed.follow_on = soroban_sdk::vec![
+            &env,
+            crate::constitution::FollowOnPlan {
+                track: symbol_short!("payments"),
+                rank: 1,
+                immediate: 4_000,
+                milestones: soroban_sdk::vec![
+                    &env,
+                    crate::constitution::MilestoneSpec {
+                        amount: 1_000,
+                        description_hash: BytesN::from_array(&env, &[3u8; 32]),
+                        deadline: 2_000_000,
+                        judge_approvals: 1,
+                    }
+                ],
+            }
+        ];
+        assert_ne!(hash_constitution(&env, &changed), original, "follow_on");
     }
 
     /// The same guarantee for a submission. A team that could edit a repository

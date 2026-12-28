@@ -3,7 +3,7 @@
 extern crate std;
 
 use soroban_sdk::testutils::{Address as _, Events as _, Ledger, MockAuth, MockAuthInvoke};
-use soroban_sdk::{symbol_short, vec, Address, IntoVal, Vec};
+use soroban_sdk::{symbol_short, vec, Address, BytesN, IntoVal, Vec};
 
 use crate::errors::Error;
 use crate::shares::{MemberShare, SPLIT_PROPOSAL_LIFETIME};
@@ -613,5 +613,29 @@ mod payout {
         });
 
         assert_eq!(pay(&settled), [3_572, 1_428]);
+    }
+
+    /// A milestone is part of the same prize, so it follows the same split.
+    #[test]
+    fn a_milestone_pays_the_split_the_team_signed() {
+        let settled = Settled::open_arranged_with_milestone(2, |fixture, team| {
+            agree(fixture, team, &[7_000, 3_000]);
+        });
+        let client = &settled.fixture.client;
+        let track = symbol_short!("payments");
+        let hash = BytesN::from_array(&settled.fixture.env, &[8u8; 32]);
+        let members = client.team_by_id(&settled.winner_team(&track, 1)).members;
+        let judge = client.constitution().judges.get_unchecked(0).judge;
+
+        client.submit_milestone_evidence(&members.get_unchecked(0), &track, &1, &0, &hash);
+        client.approve_milestone(&settled.fixture.organizer, &track, &1, &0, &hash);
+        client.approve_milestone(&judge, &track, &1, &0, &hash);
+
+        let paid: std::vec::Vec<i128> = members
+            .iter()
+            .map(|member| client.pay_milestone(&track, &1, &0, &member))
+            .collect();
+
+        assert_eq!(paid, [1_400, 600]);
     }
 }

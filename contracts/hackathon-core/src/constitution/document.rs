@@ -2,6 +2,7 @@ use soroban_sdk::{contracttype, Address, BytesN, Symbol, Vec};
 
 use crate::constitution::discretion::{DiscretionPolicy, RefundRoute};
 use crate::constitution::fee::PlatformFee;
+use crate::constitution::follow_on::{validate_follow_on, FollowOnPlan};
 use crate::constitution::judging::{JudgingMode, MissingJudgeFallback};
 use crate::constitution::ranking::{validate_tie_break, TieBreakRule};
 use crate::constitution::registration::RegistrationPolicy;
@@ -17,13 +18,13 @@ use crate::submission::SubmissionRequirements;
 /// The format version of the constitution, so a reader can tell which shape it
 /// is looking at once this structure has changed a few times.
 //
-// Ten since a submission may demand that the repository named in the entry
-// is proved to belong to a team member's linked GitHub account. Version nine
-// already froze the vote method; a client reading nine has no place for
-// [`SubmissionRequirements::require_verified_repository`] and would silently
-// drop a gate the organizer froze. The bump is not decoration: every digest
-// in `fixtures/` moved with it.
-pub const CONSTITUTION_VERSION: u32 = 10;
+// Eleven since a prize position may be split into an immediate payment and
+// later milestones. Ten added
+// [`SubmissionRequirements::require_verified_repository`], and nine froze the
+// vote method. The bump is not decoration: every digest in `fixtures/` moved
+// with it, and a client reading an older version has no place for the newer
+// fields and would silently drop a rule the organizer froze.
+pub const CONSTITUTION_VERSION: u32 = 11;
 
 /// A judge and the tracks they are responsible for.
 #[contracttype]
@@ -91,6 +92,10 @@ pub struct Constitution {
     pub schedule: Schedule,
     /// How far those deadlines may later move.
     pub extensions: ExtensionPolicy,
+    /// Prize positions split into an immediate payment and later milestones.
+    /// Empty means every position is paid in full at settlement, which is what
+    /// every hackathon locked before version eleven did.
+    pub follow_on: Vec<FollowOnPlan>,
 }
 
 impl Constitution {
@@ -196,6 +201,7 @@ impl Constitution {
         self.schedule.validate(self.community_vote_enabled())?;
 
         validate_prize_tiers(&self.prize_tiers)?;
+        validate_follow_on(&self.follow_on, &self.prize_tiers, self.judge_count())?;
         self.platform_fee.validate()?;
         self.sponsorship.validate(&self.tracks)?;
         self.required_funding()?;

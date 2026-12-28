@@ -24,6 +24,7 @@ import { fromRows } from "../../../../lib/conflicts";
 import { serverClient } from "../../../../lib/supabase/server";
 import { Conflicts } from "./conflicts";
 import { delegationsOf } from "../../../../lib/delegations";
+import { kindOf, milestoneDecisionsOf } from "../../../../lib/milestones";
 import { percentages, splitOf } from "../../../../lib/split";
 import { canonicalConstitution, canonicalProof } from "../../../../lib/domain";
 import { canonicalOrigin } from "../../../../lib/white-label";
@@ -60,7 +61,7 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
   const contract = hackathon.contract_id;
   const tracks = await tracksOf(contract);
 
-  const [entries, cards, results, roots, hackers, declared, delegations] = await Promise.all([
+  const [entries, cards, results, roots, hackers, declared, delegations, milestones] = await Promise.all([
     entriesOf(contract, false),
     cardsOf(contract),
     resultsOf(contract, tracks),
@@ -72,6 +73,7 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
        know, and the page never has to decide that for itself. */
     declarationsOf(contract),
     delegationsOf(contract),
+    milestoneDecisionsOf(contract),
   ]);
 
   const splits = await Promise.all(
@@ -357,6 +359,24 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                   : "The vote has not closed yet."
               }
             />
+          </Section>
+
+          <Section title="Milestone decisions">
+            {milestones.length === 0 ? (
+              <Empty>No milestone has been recorded yet.</Empty>
+            ) : (
+              <ol className="grid gap-3">
+                {milestones.map((decision, index) => (
+                  <li key={`${decision.track}-${decision.rank}-${decision.index}-${index}`}>
+                    <p>
+                      {titleOf(decision.track)} · place {decision.rank} · milestone{" "}
+                      {decision.index + 1} · {kindOf(decision.kind)}
+                    </p>
+                    {decision.reason.length > 0 && <Chain>{decision.reason}</Chain>}
+                  </li>
+                ))}
+              </ol>
+            )}
           </Section>
 
           <Section title="Declared conflicts">

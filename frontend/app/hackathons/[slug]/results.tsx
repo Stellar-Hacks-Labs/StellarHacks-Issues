@@ -10,6 +10,7 @@ import { decisions, resultsOf, tracksOf, type Results } from "../../../lib/resul
 import { rulesFor } from "../../../lib/rules";
 import { runningOf } from "../../../lib/running";
 import { CashOut } from "./cash-out";
+import { Milestones } from "./milestones";
 import { Podium } from "./podium";
 import { Reveal } from "./reveal";
 import { teamMarks, type Mark } from "../../../lib/team-names";
@@ -326,6 +327,7 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
   }
 
   return (
+    <>
     <section className="border-t border-rule">
       <div className="mx-auto w-full max-w-[96rem] px-6 py-16">
         {/* A heading the size of every other page's, and no diagonal hatch
@@ -506,6 +508,8 @@ export function ResultsBoard({ contractId }: { contractId: string }) {
         )}
       </div>
     </section>
+    <Milestones contractId={contractId} />
+    </>
   );
 }
 
