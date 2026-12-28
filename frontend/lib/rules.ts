@@ -74,6 +74,7 @@ export const VISIBILITY = ["Public", "Participants", "Restricted"] as const;
 export const CONSTITUTION_VERSION = 10;
 
 export interface Rules {
+  claim?: { start: number; end: number };
   /**
    * Which shape of the document this is.
    *
@@ -275,7 +276,11 @@ export async function rulesFor(contractId: string): Promise<Rules | null> {
   */
   const schedule = state?.["schedule"];
 
-  return shape(schedule === undefined ? constitution : { ...constitution, schedule });
+  const rules = shape(schedule === undefined ? constitution : { ...constitution, schedule });
+  const start = seconds(state?.["settlement_opened_at"]);
+  const period = seconds(field(constitution["discretion"], "prize_claim_period"));
+  if (start > 0 && period > 0) rules.claim = { start, end: start + period };
+  return rules;
 }
 
 /**
