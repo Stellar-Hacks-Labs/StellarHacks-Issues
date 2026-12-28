@@ -622,6 +622,223 @@ undirected money, and directed sponsorships already refund from their own ledger
 
 ---
 
+## 27. A missing judge is answered by a frozen fallback policy
+
+**The gap was** that projects short of the announced quorum were silently left
+out of the ranking. The README recorded the fallback as unwritten; a team that
+did nothing wrong learned it only by reading who was missing from the board.
+
+**PRD said** extend the window once, call a pre-authorised backup judge, or mark
+the project as short of quorum. Extending the window and appointing a live
+substitute need entry points and mid-event authority this contract does not
+have, and inventing them here would reopen the lock.
+
+**Decided.** The constitution freezes a `MissingJudgeFallback` before the lock:
+`Exclude` (the historical default), `RankAvailable(floor)` (rank on the
+scorecards that arrived once the count clears a floor strictly below the
+quorum), or `Reassign(allowance)` (rank when the shortfall is at most that many
+judges). Ranking enforces the policy; a project admitted under it is marked
+`under_fallback` on its placement and announced with
+`ProjectRankedUnderFallback`. Validation failures reuse `ConstitutionInvalid`
+so the error enum stays inside the fifty-case cap.
+
+**Why.** Freezing the answer with the rules turns a black swan exclusion into a
+bargain participants can read. Ranking-time policies are the ones the contract
+can honour without inventing a mid-event judge swap. A silent judge still cannot
+reorder a fully scored project beyond what the policy states: the fully scored
+entry stays ahead on score, and the short one is either admitted under the floor
+or left out.
+
+---
+
+## 28. One language of an event's words is authoritative, and only it is hashed
+
+**The gap was** PRD open decision 5: the interface is bilingual, and the text an
+organizer writes (description, rules, what each track is about) had one
+language. Two languages of the same promise raise a question a hash has to
+answer: if they disagree, which one did the organizer commit to.
+
+**Decided.** Each event declares one authoritative language, `en` or `tr`, before
+the lock. The constitution's existing `metadata_hash` is the hash of that
+language's text and nothing else: `sdk/src/content.ts` defines the bytes
+(`stelhacks.v1.content`, then the language code, description, rules and the
+non empty track descriptions in a fixed order, NFC and `\n` normalised). A
+translation is any other language's version of the same fields. It is stored
+beside the event, shown with a visible label, and never read by the hash, so one
+can be added or corrected after the lock without looking like tampering.
+
+**The constitution format does not change.** `metadata_hash` was always in the
+document and the create form sent thirty two zeroes for it. Nothing about the
+XDR layout moved, so `CONSTITUTION_VERSION` stays at 7 and every digest in
+`fixtures/constitution.*` is byte for byte what it was; `cargo test interop`
+proves it. Events locked earlier carry zeroes, which the page reads as "no
+digest of the text" and says so. The content recipe is versioned on its own
+domain tag, `stelhacks.v1.content`, and is pinned by
+`fixtures/content-metadata.json` and `.sha256`, which both the SDK and the
+frontend suites must reach.
+
+**Reading.** `?lang=` on the event page chooses a language. A translation with
+text is used where there is one. Where it is blank the authoritative text stands
+in, marked, per field rather than per event. An unknown language shows the
+authoritative text. The page always states which language is authoritative and
+whether the text it shows still matches the locked digest.
+
+**What this is not.** Translating the structured rules (they are numbers and
+symbols the contract decides on), or preventing edits to the authoritative text
+after the lock. Those edits are possible, as they always were for the
+description, and the page reports that the text no longer matches the digest in
+the rules. The declared language itself is refused a change in the database once
+the event leaves Draft.
+
+---
+
+## 29. Strict judging commits with a salted digest and reuses the sealed tally
+
+**Decided.** `commit_scorecard` / `disclose_scorecard` implement
+`JudgingMode::Strict`. The commitment is
+`H(stelhacks.v1.scorecard-commitment ‖ scorecard_xdr ‖ salt)` with a
+sixteen-byte salt. A disclose that does not open the posted digest is refused
+with `CommitmentMismatch` and leaves state unchanged. A matching disclose
+writes through the same score and criterion tally path as `reveal_score`, so
+the ranking cannot disagree between the modes on the same marks. Disclose asks
+for no signature: the commitment is the authorization, matching decision 14.
+
+**Why.** The PRD already modelled the mode; the sealed path remains the
+default. Naming a distinct domain keeps commitments from colliding with Merkle
+leaves. Reusing the tally path is what makes "ranking matches sealed mode" a
+property of one implementation rather than of two that can drift.
+
+---
+
+## 30. Ranked preferences are a frozen vote method, counted by Borda score
+
+**The gap was** PRD §7.2: ranked-preference, quadratic and delegated modules.
+The community vote that shipped is a points ballot, which decision 25 kept.
+
+**Decided.** The constitution now freezes `VoteMethod`. `Points` is the method
+every earlier hackathon ran. `Ranked` takes a ballot whose `weight` is a rank,
+rejects duplicates, skipped ranks, more ranks than `max_choices`, and a
+self-vote. The tally is Borda: first place is worth `max_choices` points, last
+place on a full ballot is worth one. Those points feed the existing community
+score and the existing tie-break chain. Instant-runoff was not chosen because
+elimination order needs extra tie-breaks the ranking path does not have, and
+Borda is a pure function both the contract and the SDK can recompute from the
+same fixture.
+
+**Why self-vote is refused here and allowed on points.** Decision 25 left
+self-votes visible. Ranked first place is the whole Borda ceiling, so a team
+ranking itself first would buy more influence than a points spread of the same
+size. The ranked module closes that door; points hackathons stay as they were.
+
+**What it cost.** `CONSTITUTION_VERSION` moved to nine, and every digest in
+`fixtures/constitution.*` moved with it. Canonical points ballots hash as
+before.
+
+## 31. Quadratic voting spends a frozen credit budget
+
+**The gap was** PRD §7.2 and issue 57: a community vote whose cost is the
+square of the votes placed.
+
+**Decided.** `VoteMethod::Quadratic` reuses `power` as the per-voter credit
+budget. A ballot names projects in the same ascending order as a points
+ballot; `weight` is the number of votes. Casting `n` votes for one project
+costs `n²` credits. The sum of those costs must not exceed the budget.
+Leftover credits are allowed, because an unused credit is not influence.
+The tally adds the votes, not the credits. Self-votes are refused, matching
+ranked preferences. The page refuses a ballot that would exceed the budget
+before it is sealed, and the contract refuses the same ballot at the reveal.
+
+**Why the version stays at nine.** The XDR layout did not move. `Quadratic`
+is a new discriminant of the method field version nine already hashes.
+Canonical points ballots still hash as before.
+
+---
+
+## 32. Participants without a wallet get a passkey smart account built here
+
+**The PRD said** identity is Google and signing is Stellar, and somebody with
+no wallet gets a passkey smart wallet created for them. Decision 23 refused
+that and asked every participant to bring a wallet.
+
+**Decided.** A signed-in participant with no wallet can create a passkey,
+deploy `passkey-account` on testnet through a sponsored transaction, and link
+the `C…` address with the existing challenge. Register, team, submit, vote and
+claim then sign with that passkey. The comparison is in
+`docs/passkey-wallets.md`.
+
+**Why.** Decision 23 was right that `passkey-kit` is the wrong dependency for
+this product: SDK 16 against our 17, no third party audit, an external
+relayer. It was wrong that the alternative was "go and open a wallet". A
+narrow account contract, a sponsor key the server holds, and the linking
+challenge that already exists are enough for the participant path. Organizers
+and judges are unchanged.
+
+**What this costs.** A sponsor secret, a wasm this repository now builds, and
+`C…` addresses in tables that used to accept only `G…`. Linking still refuses
+an address the caller cannot sign for.
+
+---
+
+## 33. Metadata hosting is IPFS-compatible pinning
+
+**Decided.** On submission freeze the canonical metadata JSON and available
+assets are pinned through a pluggable backend (Supabase `pins` bucket by
+default, or Kubo HTTP / web3.storage). The CID is recorded beside the digest
+(`projects.content_cid`) and, when pinning succeeds, written into the on-chain
+URI as `ipfs://<cid>`. The proof page links a public gateway URL. The
+independent verifier recomputes `submission.hash.<team>` from that gateway
+without calling the StelHacks API. Supabase `projects` remains the gallery
+mirror.
+
+**Why.** A digest on chain without fetchable bytes still forces readers to
+trust this site for the write-up. Pinning closes open decision 4: the content
+is content-addressed and checkable from public infrastructure.
+
+**What this is not.** Replacing Supabase for day-to-day gallery reads, or
+requiring every historical entry to revise its URI before the next reveal.
+
+---
+
+## 34. Delegated voting is one hop and freezes at the snapshot
+
+**The gap was** PRD §7.2 and issue 58: an eligible voter may hand their
+ballot to another eligible voter before the vote window.
+
+**Decided.** Delegation and revocation are allowed only before
+`community_vote_opens_at`. The record is public: `delegations` returns every
+pair still in force, and the events name both addresses. Chains stop at one
+hop. A cycle is the two-step form of the same refusal. A voter who delegated
+cannot also reveal a ballot. A delegate who holds delegated weight cannot
+place any of it on a project they belong to, and a delegator who belongs to
+a project does not add weight to that project. The proof page lists the
+pairs, and the SDK recounts the same weights from those pairs, the disclosed
+ballots, and public membership.
+
+---
+
+## 35. GitHub repository verification is a badge, and optionally a gate
+
+**The gap was** that a submission carries a GitHub URL with nothing proving the
+team controls it. A free-text handle on a profile is a claim, not a proof.
+
+**Decided.** Profiles may optionally link a GitHub account through OAuth; the
+proved login lives in `github_links`, written only by the verifier. At submit
+and again at submission freeze the platform asks GitHub whether a team member's
+linked login owns the repository or is a collaborator. The standing is shown as
+a badge and hashed into `SubmissionMetadata.repository_verified`. The
+constitution freezes `require_verified_repository` so an organizer can turn that
+badge into a hard gate; the default is off.
+
+**Why.** Verification without a gate still helps judges. Making it compulsory
+for every event would block design tracks and teams that cannot open their
+repository yet. Freezing the gate with the rules means nobody discovers on the
+last evening that verification was expected.
+
+**Constitution version.** Ten, because the requirements gained the flag and
+the metadata gained the standing bit; every digest in `fixtures/` moved with it.
+
+---
+
 ## Still open
 
 - Team structure: maximum size, who sets the in team prize shares, whether one
@@ -629,4 +846,3 @@ undirected money, and directed sponsorships already refund from their own ledger
 - The remaining constitution pieces: disqualification threshold, appeal window,
   settlement safety window, prize claim period, no award refund route,
   cancellation policy.
-- Metadata hosting: object storage or IPFS compatible storage.

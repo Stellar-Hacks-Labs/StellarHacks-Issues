@@ -7,7 +7,7 @@ import { Button } from "../../components/primitives";
 import { backersOf, claimedName, decideCredit, short, type Backer } from "../../../lib/backers";
 import { explorerFor } from "../../../lib/explorer";
 import { units } from "../../../lib/money";
-import { challengeFor } from "../../../lib/organizer";
+import { challengeFor } from "../../../lib/organizer-challenge";
 import { contributionsOf, placeName, type Contribution } from "../../../lib/sponsor";
 import { proveAddressHex } from "../../../lib/wallet";
 import { titleOf } from "../../../lib/words";

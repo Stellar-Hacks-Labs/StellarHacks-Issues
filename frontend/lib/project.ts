@@ -23,6 +23,8 @@ export interface Project {
   bannerUrl: string | null;
   pitchDeckUrl: string | null;
   repositoryUrl: string | null;
+  repositoryVerified: boolean | null;
+  repositoryVerifiedLogin: string | null;
   liveUrl: string | null;
   demoVideoUrl: string | null;
   /** A contract the team deployed, when they deployed one. Theirs, not ours. */
@@ -44,15 +46,16 @@ const COLUMNS =
   "contract_id, team_id, title, summary, description, logo_url, banner_url, pitch_deck_url, repository_url, live_url, demo_video_url";
 
 /*
-  The newest column, asked for separately and dropped separately.
+  The newest columns, asked for separately and dropped separately.
 
   Code and schema do not deploy at the same instant, and PostgREST fails the
   whole select over one column it does not have: a project page would lose its
-  description, its artwork and its deck to prove that `contract_address` had not
-  been migrated yet. So it is asked for on top, and its absence costs only
-  itself. The profile page learned this first and this is the same shape.
+  description, its artwork and its deck to prove that a later column had not
+  been migrated yet. So they are asked for on top, and their absence costs only
+  themselves.
 */
 const AND_CONTRACT = `${COLUMNS}, contract_address`;
+const AND_VERIFIED = `${AND_CONTRACT}, repository_verified, repository_verified_login`;
 
 /**
  * What was written about a project, or nothing when nobody wrote anything.
@@ -72,7 +75,7 @@ export async function projectOf(contractId: string, teamId: number): Promise<Pro
   const [written, team] = await Promise.all([
     db
       .from("projects")
-      .select(AND_CONTRACT)
+      .select(AND_VERIFIED)
       .eq("contract_id", contractId)
       .eq("team_id", teamId)
       .maybeSingle()
@@ -81,14 +84,25 @@ export async function projectOf(contractId: string, teamId: number): Promise<Pro
           ? answer.data
           : db
               .from("projects")
-              .select(COLUMNS)
+              .select(AND_CONTRACT)
               .eq("contract_id", contractId)
               .eq("team_id", teamId)
               .maybeSingle()
-              /* Both asks failed, so this really is a row that is not there or a
-                 database that cannot be reached. Read as "nothing written"
-                 rather than allowed to take the page down. */
-              .then((again) => (again.error === null ? again.data : null)),
+              .then((mid) =>
+                mid.error === null
+                  ? mid.data
+                  : db
+                      .from("projects")
+                      .select(COLUMNS)
+                      .eq("contract_id", contractId)
+                      .eq("team_id", teamId)
+                      .maybeSingle()
+                      /* All asks failed, so this really is a row that is not
+                         there or a database that cannot be reached. Read as
+                         "nothing written" rather than allowed to take the page
+                         down. */
+                      .then((again) => (again.error === null ? again.data : null)),
+              ),
       ),
     db
       .from("teams")
@@ -114,6 +128,8 @@ export async function projectOf(contractId: string, teamId: number): Promise<Pro
           bannerUrl: null,
           pitchDeckUrl: null,
           repositoryUrl: null,
+          repositoryVerified: null,
+          repositoryVerifiedLogin: null,
           liveUrl: null,
           demoVideoUrl: null,
           contractAddress: null,
@@ -133,6 +149,9 @@ export async function projectOf(contractId: string, teamId: number): Promise<Pro
     bannerUrl: text(row["banner_url"]),
     pitchDeckUrl: text(row["pitch_deck_url"]),
     repositoryUrl: text(row["repository_url"]),
+    repositoryVerified:
+      typeof row["repository_verified"] === "boolean" ? row["repository_verified"] : null,
+    repositoryVerifiedLogin: text(row["repository_verified_login"]),
     liveUrl: text(row["live_url"]),
     demoVideoUrl: text(row["demo_video_url"]),
     contractAddress: text(row["contract_address"]),

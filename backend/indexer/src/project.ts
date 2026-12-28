@@ -2,9 +2,11 @@ import {
   PaymentKind,
   Phase,
   SubmissionStatus,
+  type JudgeActionRow,
   type PaymentRow,
   type Projection,
   type ResultRow,
+  type CommitmentRow,
   type ScoreRow,
   type ProjectedEvent,
   type StoredRead,
@@ -31,8 +33,10 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
   const members = new Map<string, TeamMemberRow>();
   const submissions = new Map<string, SubmissionRow>();
   const scores = new Map<string, ScoreRow>();
+  const commitments = new Map<string, CommitmentRow>();
   const results = new Map<string, ResultRow>();
   const payments = new Map<string, PaymentRow>();
+  const judgeActions = new Map<string, JudgeActionRow>();
 
   const readIndex = index(reads);
 
@@ -163,15 +167,67 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
         ruleOut(submissions, contract, Number(field["team"]), SubmissionStatus.Invalidated, bytes(field["reason"]));
         break;
 
-      case "DisqualificationResolved":
+      case "DisqualificationResolved": {
+        const team = Number(field["team"]);
+
         // A case that fell short of the threshold leaves the entry exactly as
         // it was, which is why only an upheld one reaches the row.
         if (field["upheld"] === true) {
-          ruleOut(submissions, contract, Number(field["team"]), SubmissionStatus.Disqualified, null);
+          ruleOut(submissions, contract, team, SubmissionStatus.Disqualified, null);
         }
+
+        judgeActions.set(key(contract, String(at), String(event.event_index)), {
+          contract_id: contract,
+          ledger: at,
+          event_index: event.event_index,
+          name: "DisqualificationResolved",
+          judge: null,
+          team_id: team,
+          upheld: field["upheld"] === true,
+        });
+        break;
+      }
+
+      case "DisqualificationApproved":
+        judgeActions.set(key(contract, String(at), String(event.event_index)), {
+          contract_id: contract,
+          ledger: at,
+          event_index: event.event_index,
+          name: "DisqualificationApproved",
+          judge: text(field["judge"]),
+          team_id: Number(field["team"]),
+          upheld: null,
+        });
+        break;
+
+      case "JudgeRecused":
+        judgeActions.set(key(contract, String(at), String(event.event_index)), {
+          contract_id: contract,
+          ledger: at,
+          event_index: event.event_index,
+          name: "JudgeRecused",
+          judge: text(field["judge"]),
+          team_id: Number(field["team"]),
+          upheld: null,
+        });
         break;
 
       // The result ------------------------------------------------------------
+
+      case "ScorecardCommitted": {
+        const team = Number(field["team"]);
+        const judge = text(field["judge"]);
+
+        commitments.set(key(contract, String(team), judge), {
+          contract_id: contract,
+          team_id: team,
+          judge,
+          commitment: bytes(field["commitment"]),
+          committed_at_ledger: at,
+          disclosed_at_ledger: null,
+        });
+        break;
+      }
 
       case "ScoreRevealed": {
         const team = Number(field["team"]);
@@ -184,6 +240,16 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
           weighted: Number(field["weighted"]),
           revealed_at_ledger: at,
         });
+
+        // A strict disclose reuses ScoreRevealed, so stamp the commitment row
+        // when one exists. Easy-mode reveals have no commitment to update.
+        const posted = commitments.get(key(contract, String(team), judge));
+        if (posted !== undefined) {
+          commitments.set(key(contract, String(team), judge), {
+            ...posted,
+            disclosed_at_ledger: at,
+          });
+        }
         break;
       }
 
@@ -208,6 +274,7 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
               judge_average: Number(placement["judge_average"]),
               community: Number(placement["community"]),
               decided_by: Number(placement["decided_by"]),
+              under_fallback: placement["under_fallback"] === true,
             });
           }
         }
@@ -266,12 +333,22 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
     ]),
     submissions: sorted([...submissions.values()], (row) => [row.contract_id, pad(row.team_id)]),
     scores: sorted([...scores.values()], (row) => [row.contract_id, pad(row.team_id), row.judge]),
+    scorecard_commitments: sorted([...commitments.values()], (row) => [
+      row.contract_id,
+      pad(row.team_id),
+      row.judge,
+    ]),
     results: sorted([...results.values()], (row) => [row.contract_id, row.track, pad(row.rank)]),
     payments: sorted([...payments.values()], (row) => [
       row.contract_id,
       row.track,
       pad(row.rank),
       row.recipient,
+    ]),
+    judge_actions: sorted([...judgeActions.values()], (row) => [
+      row.contract_id,
+      pad(row.ledger),
+      pad(row.event_index),
     ]),
   };
 }

@@ -132,7 +132,7 @@ describe("a ballot arriving at the door", () => {
 });
 
 describe("a ballot measured against the rules it was cast under", () => {
-  const rules = { power: 10, maxChoices: 3 };
+  const rules = { power: 10, maxChoices: 3, method: 0 };
 
   it("fits when it spends every point inside the spread", () => {
     expect(
@@ -172,6 +172,42 @@ describe("a ballot measured against the rules it was cast under", () => {
           { team: 4, weight: 2 },
         ],
         rules,
+      ),
+    ).toBe(false);
+  });
+
+  it("fits a ranked ballot whose ranks run from one without a gap", () => {
+    expect(
+      fits(
+        [
+          { team: 1, weight: 2 },
+          { team: 2, weight: 1 },
+        ],
+        { power: 0, maxChoices: 3, method: 1 },
+      ),
+    ).toBe(true);
+  });
+
+  it("fits a quadratic ballot that stays inside the credit budget", () => {
+    expect(
+      fits(
+        [
+          { team: 1, weight: 3 },
+          { team: 2, weight: 1 },
+        ],
+        { power: 10, maxChoices: 3, method: 2 },
+      ),
+    ).toBe(true);
+  });
+
+  it("does not fit a quadratic ballot whose squared costs exceed the budget", () => {
+    expect(
+      fits(
+        [
+          { team: 1, weight: 3 },
+          { team: 2, weight: 2 },
+        ],
+        { power: 10, maxChoices: 3, method: 2 },
       ),
     ).toBe(false);
   });

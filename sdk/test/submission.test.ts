@@ -10,6 +10,7 @@ const codeAndVideo = {
   live_url: FieldRule.Optional,
   pitch_deck: FieldRule.Optional,
   deployed_contract: FieldRule.Optional,
+  require_verified_repository: false,
 };
 
 describe("what an organizer asked for", () => {
@@ -83,6 +84,7 @@ describe("what an organizer asked for", () => {
         live_url: FieldRule.Unasked,
         pitch_deck: FieldRule.Unasked,
         deployed_contract: FieldRule.Unasked,
+        require_verified_repository: false,
       }),
     ).toEqual([]);
   });

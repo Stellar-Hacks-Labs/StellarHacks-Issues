@@ -28,7 +28,9 @@ export interface RankingSnapshot {
 export function recomputeRankings(input: RankingInput): Record<string, Placement[]> {
   const topVotes =
     input.topVotes ??
-    (input.disclosures === undefined ? 0 : tallyBallots(input.disclosures).topVotes);
+    (input.disclosures === undefined
+      ? 0
+      : tallyBallots(input.disclosures, input.constitution).topVotes);
 
   const tracks = new Set(input.constitution.tracks.map((track) => track.id));
   for (const project of input.projects) {

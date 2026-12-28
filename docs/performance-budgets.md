@@ -22,6 +22,8 @@ Budgets are defined in `frontend/perf/budgets.json` and enforced in CI.
 | `/hackathons/[slug]/submit` | 280kb | 200kb | 2.5s | Form with validation |
 | `/hackathons/[slug]/vote` | 240kb | 250kb | 2.5s | Ballot interface |
 | `/hackathons/[slug]/projects/[team]` | 300kb | 400kb | 2.5s | Project detail + deck viewer (lazy) |
+| `/hackathons/[slug]/showcase` | 220kb | 400kb | 2.5s | Post-event showcase; players load after a click |
+| `/embed/[slug]` | 0kb | 300kb | 2.5s | Embeddable widget, static HTML |
 | `/statistics` | 280kb | 100kb | 2.5s | Dashboard (lazy loaded) |
 | `/u/[username]` | 180kb | 200kb | 2.5s | User profile |
 

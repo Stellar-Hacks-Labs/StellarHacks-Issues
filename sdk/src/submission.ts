@@ -12,7 +12,8 @@ export type SubmissionProblem =
   | "demo_video_url"
   | "live_url"
   | "pitch_deck_url"
-  | "deployed_contract";
+  | "deployed_contract"
+  | "repository_verified";
 
 /**
  * Everything the submission is missing, in the order a form would show it.
@@ -24,15 +25,17 @@ export type SubmissionProblem =
  * wherever the metadata actually is, which is here, immediately before the
  * digest is computed.
  *
- * Presence is all that is checked. Whether a repository link resolves, or
- * points at an empty repository, is a judgement the screening round makes with
- * a reason attached, and no amount of client side validation can stand in for
- * it.
+ * Presence is all that is checked for the link fields. Whether a repository
+ * link resolves, or points at an empty repository, is a judgement the
+ * screening round makes with a reason attached. Repository ownership is the
+ * one exception: when the constitution freezes `require_verified_repository`,
+ * an entry whose `repository_verified` bit is still false is incomplete, and
+ * that bit is the freeze-time GitHub check rather than a typed field.
  *
- * Only `Required` produces a problem. A field the organizer left `Unasked` is
- * not reported even when the metadata carries one, because a team filling in
- * something nobody asked for has not broken a rule; the form simply never
- * offered them the box.
+ * Only `Required` produces a problem for the link fields. A field the
+ * organizer left `Unasked` is not reported even when the metadata carries one,
+ * because a team filling in something nobody asked for has not broken a rule;
+ * the form simply never offered them the box.
  */
 export function validateSubmission(
   metadata: SubmissionMetadata,
@@ -59,6 +62,10 @@ export function validateSubmission(
     if (rule === FieldRule.Required && isBlank(value)) {
       problems.push(problem);
     }
+  }
+
+  if (requirements.require_verified_repository && !metadata.repository_verified) {
+    problems.push("repository_verified");
   }
 
   return problems;

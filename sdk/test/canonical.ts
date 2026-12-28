@@ -31,7 +31,7 @@ const criteria = () => [
 
 export function canonicalConstitution(): Constitution {
   return {
-    version: 7,
+    version: 10,
     metadata_hash: Buffer.alloc(32, 7),
     prize_asset: PRIZE_ASSET,
     tracks: [
@@ -40,8 +40,9 @@ export function canonicalConstitution(): Constitution {
     ],
     judges: JUDGES.map((judge) => ({ judge, tracks: ["payments", "defi"] })),
     judge_quorum: 3,
+    missing_judge_fallback: { tag: "Exclude", values: undefined },
     judging_mode: { tag: "Easy", values: [SEALER] },
-    vote: { judge_bps: 8_000, community_bps: 2_000, power: 10, max_choices: 3 },
+    vote: { judge_bps: 8_000, community_bps: 2_000, power: 10, max_choices: 3, method: 0 },
     visibility: ProjectVisibility.Public,
     submission_requirements: {
       repository: FieldRule.Required,
@@ -49,6 +50,7 @@ export function canonicalConstitution(): Constitution {
       live_url: FieldRule.Optional,
       pitch_deck: FieldRule.Optional,
       deployed_contract: FieldRule.Optional,
+      require_verified_repository: false,
     },
     registration: RegistrationPolicy.Reviewed,
     teams: { max_size: 4, multi_team_allowed: false },
@@ -108,6 +110,7 @@ export function canonicalMetadata(): SubmissionMetadata {
     pitch_deck_url: "https://cdn.example.com/lumen-split.pdf",
     deployed_contract: "CA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
     track: "payments",
+    repository_verified: true,
   };
 }
 

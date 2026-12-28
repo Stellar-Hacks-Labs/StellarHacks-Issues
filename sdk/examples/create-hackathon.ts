@@ -67,7 +67,7 @@ const judges = [Keypair.random(), Keypair.random(), Keypair.random()].map((judge
 }));
 
 const constitution: Constitution = {
-  version: 6,
+  version: 10,
   metadata_hash: Buffer.alloc(32, 7),
   // The native lumen wrapped as a contract token, so the vault holds something
   // real without an issuer to set up first.
@@ -78,11 +78,12 @@ const constitution: Constitution = {
   ],
   judges,
   judge_quorum: 3,
+  missing_judge_fallback: { tag: "Exclude", values: undefined },
   judging_mode: { tag: "Easy", values: [organizer] },
   // Ten points a wallet, spread across at most three projects. Frozen here
   // because a ballot size that could move after the lock would change how much
   // influence the people who had not voted yet were holding.
-  vote: { judge_bps: 8_000, community_bps: 2_000, power: 10, max_choices: 3 },
+  vote: { judge_bps: 8_000, community_bps: 2_000, power: 10, max_choices: 3, method: 0 },
   visibility: 0,
   // Two demanded, one offered, and the deck and the contract never asked for.
   // The three way rule is what lets an event leave a field off the form
@@ -93,6 +94,7 @@ const constitution: Constitution = {
     live_url: 1,
     pitch_deck: 0,
     deployed_contract: 0,
+    require_verified_repository: false,
   },
   /* Reviewed, which is what an example should show: the open policy needs no
      explanation and the queue is the part somebody has to plan for. */
@@ -116,6 +118,7 @@ const constitution: Constitution = {
     max_new_tracks: 1,
     min_bounty: 10_000_000n,
     borrows_from: "payments",
+    surplus: { tag: "ProRata", values: undefined },
   },
   tie_break: [
     { tag: "JudgeScore", values: undefined },

@@ -142,6 +142,7 @@ export function Footer() {
           <nav className={footerStyles.links} aria-label="Footer">
             {[
               { title: "Hackathons", href: "/hackathons" },
+              { title: "Imported archives", href: "/archive" },
               { title: "Statistics", href: "/statistics" },
               { title: "How it works", href: "/how-it-works" },
               { title: "Stellar", href: "https://stellar.org", external: true },
