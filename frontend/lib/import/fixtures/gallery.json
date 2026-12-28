@@ -1,0 +1,40 @@
+{
+  "sourceUrl": "https://stellar-ledger.devpost.com/",
+  "hackathon": {
+    "id": "stellar-ledger",
+    "slug": "stellar-ledger",
+    "title": "Stellar x Ledger Community Hackathon",
+    "tagline": "A weekend of payments experiments.",
+    "url": "https://stellar-ledger.devpost.com/"
+  },
+  "projects": [
+    {
+      "id": "101",
+      "title": "Ledger Lantern",
+      "url": "https://devpost.com/software/ledger-lantern",
+      "tagline": "Streams payments to a wallet.",
+      "tracks": ["Payments"],
+      "prizes": ["Best Use of Stellar"],
+      "links": {
+        "github": "https://github.com/ada-lovelace/lantern",
+        "demo": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "live": "https://lantern.example.org/"
+      },
+      "team": [
+        { "username": "ada", "github": "ada-lovelace" },
+        { "username": "lin", "github": "https://github.com/lin-archive" }
+      ]
+    },
+    {
+      "id": "102",
+      "title": "Tiny Tab",
+      "url": "https://devpost.com/software/tiny-tab",
+      "tagline": "A tab for shared expenses.",
+      "tracks": ["Tooling"],
+      "links": {
+        "github": "https://github.com/sam-builder/tiny-tab"
+      },
+      "team": [{ "username": "sam", "github": "sam-builder" }]
+    }
+  ]
+}

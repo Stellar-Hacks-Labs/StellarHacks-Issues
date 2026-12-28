@@ -56,9 +56,14 @@ export {
 } from "./roots.js";
 export { loadHackathon, type LoadedHackathon, type LoadOptions } from "./rpc.js";
 export {
+  bordaPoints,
+  quadraticCost,
+  quadraticFits,
   checkBallotTallies,
   tallyBallots,
+  tallyDelegatedBallots,
   type BallotTally,
+  type Delegation,
 } from "./ballots.js";
 export {
   firstRoundAtOrAfter,
@@ -67,3 +72,8 @@ export {
   QUICKNET_PERIOD,
   type TlockCheck,
 } from "./tlock.js";
+export {
+  checkSubmissionHashes,
+  type PublishedSubmission,
+  type SubmissionCheckOptions,
+} from "./submissions.js";

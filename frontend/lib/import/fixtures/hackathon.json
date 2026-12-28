@@ -1,0 +1,54 @@
+{
+  "sourceUrl": "https://dorahacks.io/hackathon/stellar-meridian",
+  "hackathon": {
+    "id": 1842,
+    "uname": "stellar-meridian",
+    "title": "Stellar Meridian Hackathon",
+    "description": "A weekend of on-chain payments.",
+    "url": "https://dorahacks.io/hackathon/stellar-meridian",
+    "tracks": [
+      { "id": 11, "name": "Payments" },
+      { "id": 12, "name": "Tooling" }
+    ],
+    "bounties": [
+      { "id": 21, "name": "Best Use of Stellar", "sponsor": "Stellar Development Foundation" }
+    ]
+  },
+  "buidls": [
+    {
+      "id": 501,
+      "name": "Ledger Lantern",
+      "vision": "Streams payments to a wallet.",
+      "url": "https://dorahacks.io/buidl/501",
+      "github_page": "https://github.com/ada-lovelace/lantern",
+      "demo_link": "https://lantern.example.org/",
+      "video_link": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "tracks": [{ "id": 11, "name": "Payments" }],
+      "bounties": [{ "id": 21, "name": "Best Use of Stellar" }],
+      "hackers": [
+        { "username": "ada", "nick_name": "Ada", "github": "ada-lovelace" },
+        { "username": "lin", "github_page": "https://github.com/lin-archive" }
+      ]
+    },
+    {
+      "id": 502,
+      "name": "Tiny Tab",
+      "vision": "A tab for shared expenses.",
+      "url": "https://dorahacks.io/buidl/502",
+      "github_page": "https://github.com/sam-builder/tiny-tab",
+      "tracks": ["Tooling"],
+      "hackers": [{ "username": "sam", "github": "sam-builder" }]
+    },
+    {
+      "id": 503,
+      "name": "Unsafe Links",
+      "vision": "Keeps only https addresses.",
+      "url": "javascript:alert(1)",
+      "github_page": "javascript:alert(1)",
+      "demo_link": "http://insecure.example.org/",
+      "video_link": "data:text/html,hi",
+      "tracks": ["Payments"],
+      "hackers": [{ "username": "sam", "github": "sam-builder" }]
+    }
+  ]
+}

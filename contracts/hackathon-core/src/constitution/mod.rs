@@ -20,8 +20,8 @@ mod voting;
 pub use discretion::{DiscretionPolicy, RefundRoute, SettlementMode, MAX_SETTLEMENT_SAFETY_WINDOW};
 pub use document::{Constitution, JudgeAssignment, CONSTITUTION_VERSION};
 pub use fee::{PlatformFee, FEE_TOTAL_BPS, MAX_PLATFORM_FEE_BPS};
-pub use judging::JudgingMode;
-pub use ranking::{validate_tie_break, TieBreakRule};
+pub use judging::{JudgingMode, MissingJudgeFallback};
+pub use ranking::{admits_to_ranking, ranked_under_fallback, validate_tie_break, TieBreakRule};
 pub use registration::RegistrationPolicy;
 pub use schedule::{Deadline, ExtensionPolicy, Schedule};
 pub use scoring::{
@@ -32,5 +32,6 @@ pub use sponsorship::{SponsorshipPolicy, SurplusRoute};
 pub use teams::{TeamPolicy, MAX_TEAM_SIZE, MIN_TEAM_SIZE};
 pub use visibility::ProjectVisibility;
 pub use voting::{
-    VotePolicy, DEFAULT_MAX_CHOICES, DEFAULT_VOTE_POWER, MAX_VOTE_POWER, VOTE_SPLIT_TOTAL_BPS,
+    VoteMethod, VotePolicy, DEFAULT_MAX_CHOICES, DEFAULT_VOTE_POWER, MAX_VOTE_POWER,
+    VOTE_SPLIT_TOTAL_BPS,
 };

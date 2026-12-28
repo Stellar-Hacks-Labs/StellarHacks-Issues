@@ -109,6 +109,15 @@ export interface ScoreRow {
   revealed_at_ledger: number;
 }
 
+export interface CommitmentRow {
+  contract_id: string;
+  team_id: number;
+  judge: string;
+  commitment: string;
+  committed_at_ledger: number;
+  disclosed_at_ledger: number | null;
+}
+
 export interface ResultRow {
   contract_id: string;
   track: string;
@@ -118,6 +127,8 @@ export interface ResultRow {
   judge_average: number;
   community: number;
   decided_by: number;
+  /** True when the placing used the missing-judge fallback. */
+  under_fallback: boolean;
 }
 
 export interface PaymentRow {
@@ -131,6 +142,23 @@ export interface PaymentRow {
   tx_hash: string;
 }
 
+/**
+ * A public act by a judge, or the resolution of a case they may have signed.
+ *
+ * Kept apart from `scores` because a recusal and a disqualification vote are
+ * not scorecards, and a profile that counted sealed marks would be inventing
+ * evidence the reveal has not published yet.
+ */
+export interface JudgeActionRow {
+  contract_id: string;
+  ledger: number;
+  event_index: number;
+  name: "JudgeRecused" | "DisqualificationApproved" | "DisqualificationResolved";
+  judge: string | null;
+  team_id: number;
+  upheld: boolean | null;
+}
+
 /** Every derived table, as one value. */
 export interface Projection {
   hackathon_state: HackathonStateRow[];
@@ -138,8 +166,10 @@ export interface Projection {
   team_members: TeamMemberRow[];
   submissions: SubmissionRow[];
   scores: ScoreRow[];
+  scorecard_commitments: CommitmentRow[];
   results: ResultRow[];
   payments: PaymentRow[];
+  judge_actions: JudgeActionRow[];
 }
 
 /** The phases, numbered as the contract numbers them. */

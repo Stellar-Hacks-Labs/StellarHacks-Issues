@@ -68,6 +68,14 @@ export interface Track {
   criteria: Criterion[];
   prizes: Prize[];
   noAwardAllowed: boolean;
+  /**
+   * What the track is about, in the event's authoritative language.
+   *
+   * Never sent to the contract: the constitution has no field for it and gains
+   * none. It is committed to through `metadata_hash`, which `lib/content.ts`
+   * computes over it and the other authoritative text.
+   */
+  description?: string;
 }
 
 /**
@@ -87,6 +95,13 @@ export interface SubmissionFields {
   liveUrl: FieldRule;
   pitchDeck: FieldRule;
   deployedContract: FieldRule;
+  /**
+   * Whether an unverified repository is refused at the gate.
+   *
+   * The check always runs and shows a badge; this flag is what turns the badge
+   * into a hard requirement frozen with the rest of the rules.
+   */
+  requireVerifiedRepository: boolean;
 }
 
 /**
@@ -121,6 +136,7 @@ export interface Draft {
   tracks: Track[];
   judges: Judge[];
   judgeQuorum: number;
+  missingJudgeFallback: DraftFallback;
   /**
    * Who may read the project write-ups stored by StelHacks.
    *
@@ -243,6 +259,11 @@ export type DraftSurplus =
   | { kind: "pro-rata" }
   | { kind: "return-to"; address: string }
   | { kind: "roll-forward"; address: string };
+
+export type DraftFallback =
+  | { kind: "exclude" }
+  | { kind: "rank-available"; floor: number }
+  | { kind: "reassign"; allowance: number };
 
 /**
  * What the form opens on: open to money, closed to new categories.
@@ -368,6 +389,7 @@ export async function createArgs(organizer: string, draft: Draft) {
     })),
 
     judge_quorum: draft.judgeQuorum,
+    missing_judge_fallback: encodeFallback(draft.missingJudgeFallback),
 
     /*
       Easy mode, which is the one that is built. It names the address allowed
@@ -401,6 +423,11 @@ export async function createArgs(organizer: string, draft: Draft) {
       community_bps: draft.communityBps,
       power: draft.communityBps > 0 ? VOTE_POWER : 0,
       max_choices: draft.communityBps > 0 ? MAX_CHOICES : 0,
+      /* Points is the method the form still writes. Ranked preferences are a
+         frozen field the contract now hashes, and an organizer who wants them
+         locks method one; leaving the form on points keeps existing events
+         on the ballot they already know. */
+      method: 0,
     },
 
     /* Written as a number because a Soroban enum whose variants carry no
@@ -413,6 +440,7 @@ export async function createArgs(organizer: string, draft: Draft) {
       live_url: ON_THE_WIRE[draft.requires.liveUrl],
       pitch_deck: ON_THE_WIRE[draft.requires.pitchDeck],
       deployed_contract: ON_THE_WIRE[draft.requires.deployedContract],
+      require_verified_repository: draft.requires.requireVerifiedRepository,
     },
 
     /* Written as a number for the same reason `visibility` is: a Soroban enum
@@ -576,5 +604,17 @@ function encodeSurplus(surplus: DraftSurplus): unknown {
       return { tag: "ReturnTo", values: [surplus.address] };
     case "roll-forward":
       return { tag: "RollForward", values: [surplus.address] };
+  }
+}
+
+/** The missing-judge fallback as the contract's tagged union expects it. */
+function encodeFallback(fallback: DraftFallback): unknown {
+  switch (fallback.kind) {
+    case "exclude":
+      return { tag: "Exclude", values: undefined };
+    case "rank-available":
+      return { tag: "RankAvailable", values: [fallback.floor] };
+    case "reassign":
+      return { tag: "Reassign", values: [fallback.allowance] };
   }
 }

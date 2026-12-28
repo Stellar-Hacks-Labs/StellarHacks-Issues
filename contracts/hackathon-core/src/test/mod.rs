@@ -9,15 +9,21 @@
 
 mod adversarial;
 mod community;
+mod delegated;
 mod discretion;
+mod fallback;
 mod funding;
 mod interop;
 mod judging;
 mod lifecycle;
+mod quadratic;
+mod ranked;
 mod registration;
 mod settlement;
 mod setup;
 mod sponsorship;
+mod strict;
+mod strict_reveal;
 mod submission;
 mod surplus;
 

@@ -55,6 +55,48 @@ fn hex_of(bytes: &Bytes) -> StdString {
 /// things. A digest that moved while the bytes did not would mean the hashing
 /// changed; bytes that moved mean the type itself did, and that is the change
 /// that silently invalidates every constitution already locked on chain.
+/// Write the shared digests when regenerating after a deliberate type change.
+///
+/// Run with `cargo test -p hackathon-core dump_shared_fixtures -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn dump_shared_fixtures() {
+    use std::fs;
+    use std::path::PathBuf;
+
+    let env = Env::default();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let constitution = canonical_constitution(&env);
+    let metadata = sample_metadata(&env, symbol_short!("payments"));
+
+    fs::write(
+        root.join("constitution.xdr.hex"),
+        std::format!("{}\n", hex_of(&constitution.clone().to_xdr(&env))),
+    )
+    .unwrap();
+    fs::write(
+        root.join("constitution.sha256"),
+        std::format!(
+            "{}\n",
+            hex(&hash_constitution(&env, &constitution).to_array())
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("submission.xdr.hex"),
+        std::format!("{}\n", hex_of(&metadata.clone().to_xdr(&env))),
+    )
+    .unwrap();
+    fs::write(
+        root.join("submission.sha256"),
+        std::format!(
+            "{}\n",
+            hex(&hash_submission_metadata(&env, &metadata).to_array())
+        ),
+    )
+    .unwrap();
+}
+
 #[test]
 fn the_canonical_constitution_serializes_to_the_bytes_both_languages_expect() {
     let env = Env::default();
@@ -102,6 +144,23 @@ fn the_canonical_scorecard_reaches_the_leaf_both_languages_expect() {
     assert_eq!(
         hex(&scorecard_leaf(&env, &canonical_scorecard(&env)).to_array()),
         fixture!("scorecard-leaf.sha256")
+    );
+}
+
+/// The digest a strict-mode judge posts. If this moved, every judge holding a
+/// commitment built before the change would find their disclose refused, with
+/// nothing to tell them why.
+#[test]
+fn the_canonical_scorecard_reaches_the_commitment_both_languages_expect() {
+    use crate::commitments::scorecard_commitment;
+    use soroban_sdk::BytesN;
+
+    let env = Env::default();
+    let salt = BytesN::from_array(&env, &[0x11u8; 16]);
+
+    assert_eq!(
+        hex(&scorecard_commitment(&env, &canonical_scorecard(&env), &salt).to_array()),
+        fixture!("scorecard-commitment.sha256")
     );
 }
 
@@ -376,13 +435,14 @@ fn ranking_report(fixture: &crate::test::Fixture, teams: &[u32]) -> StdString {
     for placement in fixture.client.ranking(&symbol_short!("payments")).iter() {
         let _ = writeln!(
             out,
-            "placement rank={} team={} final_score={} judge_average={} community={} decided_by={}",
+            "placement rank={} team={} final_score={} judge_average={} community={} decided_by={} under_fallback={}",
             placement.rank,
             placement.team,
             placement.final_score,
             placement.judge_average,
             placement.community,
             placement.decided_by as u32,
+            u32::from(placement.under_fallback),
         );
     }
 
@@ -403,5 +463,204 @@ fn a_finished_ranking_matches_what_the_sdk_recomputes() {
     assert_eq!(
         ranking_report(&fixture, &teams).trim(),
         fixture!("ranking.txt")
+    );
+}
+
+/// The Borda totals both languages have to reach from the same ranked ballots.
+///
+/// Ranking identity for this method is the community weights: once those
+/// match, the existing ranking formula is shared. The fixture is the referee
+/// rather than a comparison of the two implementations against each other.
+#[test]
+fn ranked_borda_totals_match_the_shared_fixture() {
+    use crate::ballot::borda_points;
+
+    let text = fixture!("ranked-borda.txt");
+    let mut lines = text.lines();
+    let max_ranks: u32 = lines
+        .next()
+        .unwrap()
+        .strip_prefix("max_ranks=")
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let mut weights = [0u32; 4];
+    let mut expected = [0u32; 4];
+    let mut top = 0u32;
+
+    for line in lines {
+        if let Some(rest) = line.strip_prefix("ballot ") {
+            let parts: std::vec::Vec<&str> = rest.split(' ').collect();
+            let mut at = 0;
+            while at + 1 < parts.len() {
+                let team: u32 = parts[at].strip_prefix("team=").unwrap().parse().unwrap();
+                let rank: u32 = parts[at + 1]
+                    .strip_prefix("rank=")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                weights[team as usize] += borda_points(rank, max_ranks);
+                at += 2;
+            }
+        } else if let Some(rest) = line.strip_prefix("weight ") {
+            let mut fields = rest.split(' ');
+            let team: u32 = fields
+                .next()
+                .unwrap()
+                .strip_prefix("team=")
+                .unwrap()
+                .parse()
+                .unwrap();
+            let value: u32 = fields
+                .next()
+                .unwrap()
+                .strip_prefix("value=")
+                .unwrap()
+                .parse()
+                .unwrap();
+            expected[team as usize] = value;
+        } else if let Some(rest) = line.strip_prefix("top_weight=") {
+            top = rest.parse().unwrap();
+        }
+    }
+
+    assert_eq!(&weights[1..], &expected[1..]);
+    assert_eq!(weights.iter().copied().max().unwrap(), top);
+
+    /* Same ballots, same Borda totals, same community-only order. The fixture
+    is the ranking both languages have to publish, not a comparison of the two
+    implementations against each other. */
+    let mut order: std::vec::Vec<(u32, u32)> =
+        (1..=3).map(|team| (team, weights[team as usize])).collect();
+    order.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
+
+    let expected_ranking: std::vec::Vec<(u32, u32)> = fixture!("ranked-borda.txt")
+        .lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("ranking ")?;
+            let mut fields = rest.split(' ');
+            let rank: u32 = fields
+                .next()
+                .unwrap()
+                .strip_prefix("rank=")
+                .unwrap()
+                .parse()
+                .unwrap();
+            let team: u32 = fields
+                .next()
+                .unwrap()
+                .strip_prefix("team=")
+                .unwrap()
+                .parse()
+                .unwrap();
+            Some((rank, team))
+        })
+        .collect();
+
+    for (index, (rank, team)) in expected_ranking.iter().enumerate() {
+        assert_eq!(*rank, (index as u32) + 1);
+        assert_eq!(order[index].0, *team);
+    }
+}
+
+#[test]
+fn a_fallback_ranking_matches_the_shared_fixture() {
+    use crate::constitution::MissingJudgeFallback;
+    use crate::hashing::scorecard_leaf;
+    use crate::scorecard::{CriterionScore, Scorecard};
+    use crate::test::Fixture;
+    use soroban_sdk::testutils::{Address as _, Ledger};
+    use soroban_sdk::{vec, BytesN, String as SorobanString, Vec};
+
+    let fixture = Fixture::funded_and_open_with(|constitution| {
+        constitution.missing_judge_fallback = MissingJudgeFallback::RankAvailable(2);
+    });
+    let env = fixture.env.clone();
+    let schedule = fixture.client.state().schedule;
+
+    env.ledger()
+        .set_timestamp(schedule.registration_opens_at + 3_600);
+
+    let mut teams = std::vec::Vec::new();
+    for digest in 1u8..=2 {
+        let captain = Address::generate(&env);
+        fixture.client.apply(&captain);
+        let organizer = fixture.organizer.clone();
+        fixture.client.approve_application(&organizer, &captain);
+
+        let team = fixture.client.create_team(&captain);
+        fixture.client.submit_project(
+            &captain,
+            &team,
+            &symbol_short!("payments"),
+            &BytesN::from_array(&env, &[digest; 32]),
+            &SorobanString::from_str(&env, "ipfs://cid"),
+        );
+        teams.push(team);
+    }
+
+    env.ledger()
+        .set_timestamp(schedule.submission_closes_at + 1);
+    fixture.client.advance_phase();
+    env.ledger().set_timestamp(schedule.screening_closes_at + 1);
+    fixture.client.advance_phase();
+
+    let mut cards = Vec::new(&env);
+    for index in 0..3u32 {
+        let judge = fixture
+            .client
+            .constitution()
+            .judges
+            .get(index)
+            .unwrap()
+            .judge;
+
+        for (position, &team) in teams.iter().enumerate() {
+            if position == 1 && index >= 2 {
+                continue;
+            }
+            let base = if position == 0 { 90 } else { 40 };
+            let novelty = if position == 0 { 80 } else { 30 };
+            cards.push_back(Scorecard {
+                judge: judge.clone(),
+                team,
+                scores: vec![
+                    &env,
+                    CriterionScore {
+                        criterion: symbol_short!("technical"),
+                        score: base,
+                    },
+                    CriterionScore {
+                        criterion: symbol_short!("novelty"),
+                        score: novelty,
+                    },
+                ],
+            });
+        }
+    }
+
+    let mut leaves = Vec::new(&env);
+    for index in 0..cards.len() {
+        leaves.push_back(scorecard_leaf(&env, &cards.get(index).unwrap()));
+    }
+    let (root, proofs) = build_tree(&env, &leaves);
+
+    env.ledger().set_timestamp(schedule.judging_closes_at);
+    fixture.client.publish_score_root(&root);
+    env.ledger().set_timestamp(schedule.judging_closes_at + 1);
+    fixture.client.advance_phase();
+
+    for index in 0..cards.len() {
+        fixture
+            .client
+            .reveal_score(&cards.get(index).unwrap(), &proofs.get(index).unwrap());
+    }
+
+    fixture.client.finalize_results();
+
+    assert_eq!(
+        ranking_report(&fixture, &teams).trim(),
+        fixture!("ranking-fallback.txt")
     );
 }

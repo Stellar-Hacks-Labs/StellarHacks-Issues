@@ -37,6 +37,18 @@
       "lcp": "2.5s",
       "description": "Project detail with deck viewer (lazy loaded)"
     },
+    "/hackathons/[slug]/showcase": {
+      "javascript": "220kb",
+      "images": "400kb",
+      "lcp": "2.5s",
+      "description": "Post-event showcase with filters; video players load only after a click"
+    },
+    "/embed/[slug]": {
+      "javascript": "0kb",
+      "images": "300kb",
+      "lcp": "2.5s",
+      "description": "Embeddable widget: static HTML, no script"
+    },
     "/statistics": {
       "javascript": "280kb",
       "images": "100kb",

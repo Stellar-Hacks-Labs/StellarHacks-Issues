@@ -3,6 +3,7 @@ import {
   ProjectVisibility,
   RefundRoute,
   RegistrationPolicy,
+  VoteMethod,
   type Constitution,
 } from "hackathon-core";
 
@@ -55,8 +56,19 @@ export function reviveConstitution(raw: unknown): Constitution {
   body["registration"] = asEnum(body["registration"], RegistrationPolicy);
 
   const requirements = body["submission_requirements"] as Record<string, unknown>;
-  for (const key of Object.keys(requirements)) {
+  for (const key of [
+    "repository",
+    "demo_video",
+    "live_url",
+    "pitch_deck",
+    "deployed_contract",
+  ]) {
     requirements[key] = asEnum(requirements[key], FieldRule);
+  }
+  /* Added in version ten. An older fixture or snapshot that never carried the
+     gate is read as off, which is what those events actually ran with. */
+  if (typeof requirements["require_verified_repository"] !== "boolean") {
+    requirements["require_verified_repository"] = false;
   }
 
   const tiers = body["prize_tiers"] as Record<string, unknown>[];
@@ -66,6 +78,11 @@ export function reviveConstitution(raw: unknown): Constitution {
 
   const sponsorship = body["sponsorship"] as Record<string, unknown>;
   sponsorship["min_bounty"] = asBigInt(sponsorship["min_bounty"]);
+  /* Added in version seven. An older snapshot without a surplus route is read
+     as pro rata, the documented default once the field existed. */
+  if (sponsorship["surplus"] === undefined || sponsorship["surplus"] === null) {
+    sponsorship["surplus"] = { tag: "ProRata", values: undefined };
+  }
 
   const schedule = body["schedule"] as Record<string, unknown>;
   for (const key of Object.keys(schedule)) {
@@ -76,6 +93,25 @@ export function reviveConstitution(raw: unknown): Constitution {
   extensions["max_total_seconds_per_deadline"] = asBigInt(
     extensions["max_total_seconds_per_deadline"],
   );
+
+  const vote = body["vote"] as Record<string, unknown> | undefined;
+  if (vote !== undefined) {
+    // Documents locked before version nine have no method field. Points is
+    // what those ballots were cast under, and encoding a missing field would
+    // fail rather than hash as the method those events actually ran.
+    vote["method"] =
+      vote["method"] === undefined ? VoteMethod.Points : asEnum(vote["method"], VoteMethod);
+  }
+
+  if (body["missing_judge_fallback"] === undefined) {
+    // Version six snapshots omit the fallback that later documents freeze.
+    // Exclusion is what those events ranked under.
+    body["missing_judge_fallback"] = { tag: "Exclude", values: undefined };
+  }
+
+  if (sponsorship["surplus"] === undefined) {
+    sponsorship["surplus"] = { tag: "ProRata", values: undefined };
+  }
 
   const discretion = body["discretion"] as Record<string, unknown>;
   discretion["appeal_window"] = asBigInt(discretion["appeal_window"]);

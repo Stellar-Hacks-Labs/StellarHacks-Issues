@@ -1,0 +1,10 @@
+max_ranks=3
+ballot team=1 rank=1 team=2 rank=2 team=3 rank=3
+ballot team=1 rank=3 team=2 rank=1 team=3 rank=2
+weight team=1 value=4
+weight team=2 value=5
+weight team=3 value=3
+top_weight=5
+ranking rank=1 team=2
+ranking rank=2 team=1
+ranking rank=3 team=3

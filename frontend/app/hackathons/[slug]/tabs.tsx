@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 
 import { Measure } from "../../components/primitives";
+import { type ContentLanguage } from "../../../lib/content";
 import { TABS, TAB_NAMES, type Tab } from "./tab";
 
 /**
@@ -23,8 +24,11 @@ import { TABS, TAB_NAMES, type Tab } from "./tab";
 export function Tabs({
   at,
   counts,
+  lang = null,
 }: {
   at: Tab;
+  /** The content language the reader chose, kept across tabs so choosing one tab does not forget it. */
+  lang?: ContentLanguage | null;
   /** Shown beside a tab that has a number worth knowing before opening it. */
   counts: Partial<Record<Tab, number | null>>;
 }) {
@@ -39,7 +43,7 @@ export function Tabs({
           className="-mx-6 flex gap-1 overflow-x-auto px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {TABS.map((tab) => (
-            <One key={tab} tab={tab} chosen={tab === at} count={counts[tab] ?? null} />
+            <One key={tab} tab={tab} chosen={tab === at} count={counts[tab] ?? null} lang={lang} />
           ))}
         </nav>
       </Measure>
@@ -56,12 +60,22 @@ export function Tabs({
  * can be followed, and being able to follow it is what tells somebody their
  * click landed.
  */
-function One({ tab, chosen, count }: { tab: Tab; chosen: boolean; count: number | null }) {
+function One({
+  tab,
+  chosen,
+  count,
+  lang,
+}: {
+  tab: Tab;
+  chosen: boolean;
+  count: number | null;
+  lang: ContentLanguage | null;
+}) {
   const still = useReducedMotion();
 
   return (
     <Link
-      href={`?tab=${tab}`}
+      href={lang === null ? `?tab=${tab}` : `?tab=${tab}&lang=${lang}`}
       scroll={false}
       aria-current={chosen ? "page" : undefined}
       className={`relative flex shrink-0 items-center gap-2 px-4 py-4 text-[1rem] transition-colors duration-150 ease-settle ${

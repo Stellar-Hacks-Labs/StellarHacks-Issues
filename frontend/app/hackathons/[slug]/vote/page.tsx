@@ -6,6 +6,7 @@ import { cardsOf } from "../../../../lib/project";
 import { rulesFor } from "../../../../lib/rules";
 import { entriesOf } from "../../../../lib/submissions";
 import { Ballot } from "./ballot";
+import { DelegateForm } from "./delegate";
 
 /**
  * Where the crowd gets its say, on a page of its own.
@@ -55,6 +56,13 @@ export default async function Vote({ params }: PageProps<"/hackathons/[slug]/vot
           </Link>
         </p>
 
+        {rules !== null && rules.communityBps > 0 ? (
+          <DelegateForm
+            contractId={hackathon.contract_id}
+            snapshotAt={rules.schedule.communityVoteOpens}
+          />
+        ) : null}
+
         <Ballot
           contractId={hackathon.contract_id}
           entries={standing.map((entry) => ({
@@ -64,6 +72,8 @@ export default async function Vote({ params }: PageProps<"/hackathons/[slug]/vot
           }))}
           power={rules?.votePower ?? 0}
           maxChoices={rules?.maxChoices ?? 0}
+          method={rules?.voteMethod ?? 0}
+          communityBps={rules?.communityBps ?? 0}
           revealAt={rules?.schedule.judgingCloses ?? null}
         />
       </div>

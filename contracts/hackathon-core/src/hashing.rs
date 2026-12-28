@@ -181,12 +181,26 @@ mod test {
         assert_ne!(hash_constitution(&env, &changed), original, "judge_quorum");
 
         let mut changed = base.clone();
+        changed.missing_judge_fallback =
+            crate::constitution::MissingJudgeFallback::RankAvailable(1);
+        assert_ne!(
+            hash_constitution(&env, &changed),
+            original,
+            "missing_judge_fallback"
+        );
+
+        let mut changed = base.clone();
         changed.judging_mode = JudgingMode::Strict;
         assert_ne!(hash_constitution(&env, &changed), original, "judging_mode");
 
         let mut changed = base.clone();
         changed.vote = VotePolicy::judges_only();
         assert_ne!(hash_constitution(&env, &changed), original, "vote");
+
+        let mut changed = base.clone();
+        changed.vote.method = crate::constitution::VoteMethod::Ranked;
+        changed.vote.power = 0;
+        assert_ne!(hash_constitution(&env, &changed), original, "vote.method");
 
         let mut changed = base.clone();
         changed.visibility = ProjectVisibility::Participants;
