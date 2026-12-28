@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { isParticipantAddress } from "../../../lib/address";
+import { proofHolds } from "../../../lib/wallet-proof";
 import { currentUser } from "../../../lib/supabase/server";
 
 /**
@@ -41,7 +43,7 @@ export async function GET(request: Request) {
 
   const address = new URL(request.url).searchParams.get("address") ?? "";
 
-  if (!/^G[A-Z2-7]{55}$/.test(address)) {
+  if (!isParticipantAddress(address)) {
     return NextResponse.json({ error: "that is not a Stellar address" }, { status: 400 });
   }
 
@@ -92,7 +94,7 @@ export async function POST(request: Request) {
 
   const address = String(body.address ?? "");
 
-  if (!/^G[A-Z2-7]{55}$/.test(address)) {
+  if (!isParticipantAddress(address)) {
     return NextResponse.json({ error: "that is not a Stellar address" }, { status: 400 });
   }
 
@@ -116,7 +118,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "that challenge has expired" }, { status: 400 });
   }
 
-  if (!(await signed(address, messageFor(challenge.nonce), String(body.signature ?? "")))) {
+  if (!(await proofHolds(address, messageFor(challenge.nonce), String(body.signature ?? "")))) {
     return NextResponse.json({ error: "that signature is not from this address" }, { status: 403 });
   }
 
@@ -173,23 +175,4 @@ export async function POST(request: Request) {
  */
 function messageFor(nonce: string): string {
   return `stelhacks.v1.link:${nonce}`;
-}
-
-async function signed(address: string, message: string, signature: string): Promise<boolean> {
-  const { Keypair, hash } = await import("@stellar/stellar-sdk/base");
-
-  /* The same envelope the wallet kit signs a message in, so what is verified
-     here is what the person was shown. Hex because that is the encoding every
-     other route in this product verifies, and one convention is worth more than
-     the two bytes base64 would save. */
-  const payload = hash(Buffer.from(`Stellar Signed Message:\n${message}`, "utf8"));
-
-  try {
-    return Keypair.fromPublicKey(address).verify(
-      Buffer.from(payload),
-      Buffer.from(signature, "hex"),
-    );
-  } catch {
-    return false;
-  }
 }

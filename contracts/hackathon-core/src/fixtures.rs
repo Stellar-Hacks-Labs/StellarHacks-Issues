@@ -11,9 +11,10 @@ use soroban_sdk::{symbol_short, vec, Address, BytesN, Env, String, Symbol, Vec};
 use crate::ballot::VoteChoice;
 use crate::constitution::{
     Constitution, Criterion, DiscretionPolicy, ExtensionPolicy, JudgeAssignment, JudgingMode,
-    PlatformFee, PrizeTier, ProjectVisibility, RefundRoute, RegistrationPolicy, Schedule,
-    SettlementMode, SponsorshipPolicy, SurplusRoute, TeamPolicy, TieBreakRule, Track, VotePolicy,
-    CONSTITUTION_VERSION, DEFAULT_MAX_CHOICES, DEFAULT_VOTE_POWER,
+    MissingJudgeFallback, PlatformFee, PrizeTier, ProjectVisibility, RefundRoute,
+    RegistrationPolicy, Schedule, SettlementMode, SponsorshipPolicy, SurplusRoute, TeamPolicy,
+    TieBreakRule, Track, VoteMethod, VotePolicy, CONSTITUTION_VERSION, DEFAULT_MAX_CHOICES,
+    DEFAULT_VOTE_POWER,
 };
 use crate::scorecard::{CriterionScore, Scorecard};
 use crate::submission::{SubmissionMetadata, SubmissionRequirements};
@@ -106,12 +107,14 @@ pub fn sample_constitution_paying(env: &Env, prize_asset: Address) -> Constituti
         ],
         judges,
         judge_quorum: 3,
+        missing_judge_fallback: MissingJudgeFallback::Exclude,
         judging_mode: JudgingMode::Easy(Address::generate(env)),
         vote: VotePolicy {
             judge_bps: 8_000,
             community_bps: 2_000,
             power: DEFAULT_VOTE_POWER,
             max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Points,
         },
         visibility: ProjectVisibility::Public,
         submission_requirements: SubmissionRequirements::code_and_video(),
@@ -204,12 +207,14 @@ pub fn canonical_constitution(env: &Env) -> Constitution {
         ],
         judges,
         judge_quorum: 3,
+        missing_judge_fallback: MissingJudgeFallback::Exclude,
         judging_mode: JudgingMode::Easy(Address::from_str(env, CANONICAL_SEALER)),
         vote: VotePolicy {
             judge_bps: 8_000,
             community_bps: 2_000,
             power: DEFAULT_VOTE_POWER,
             max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Points,
         },
         visibility: ProjectVisibility::Public,
         submission_requirements: SubmissionRequirements::code_and_video(),
@@ -318,5 +323,9 @@ pub fn sample_metadata(env: &Env, track: Symbol) -> SubmissionMetadata {
             "CA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
         ),
         track,
+        // True in the canonical fixture so both languages agree on a digest
+        // that includes a positive verification rather than the default false
+        // that would hide a missing field in the encoding.
+        repository_verified: true,
     }
 }

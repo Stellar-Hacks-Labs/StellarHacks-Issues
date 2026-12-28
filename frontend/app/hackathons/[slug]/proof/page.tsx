@@ -9,10 +9,18 @@ import { cardsOf } from "../../../../lib/project";
 import { decisions, resultsOf, tracksOf } from "../../../../lib/results";
 import { rootsOf } from "../../../../lib/roots";
 import { entriesOf } from "../../../../lib/submissions";
+import {
+  explain as explainFallback,
+  labelOf as labelFallback,
+} from "../../../../lib/fallback";
 import { addressOf, explain, labelOf } from "../../../../lib/surplus";
+import { coreWasmHash, releaseTagLabel, WASM_RELEASE } from "../../../../lib/wasm-release";
 import { titleOf } from "../../../../lib/words";
+import { OfflineCopy } from "./offline-copy";
 import { BundleDownload } from "./bundle-download";
+import { AppealTimeline } from "./appeal-timeline";
 import { AuditCheckpoint } from "./audit-checkpoint";
+import { delegationsOf } from "../../../../lib/delegations";
 
 /**
  * The whole receipt, on one page.
@@ -46,12 +54,13 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
   const contract = hackathon.contract_id;
   const tracks = await tracksOf(contract);
 
-  const [entries, cards, results, roots, hackers] = await Promise.all([
+  const [entries, cards, results, roots, hackers, delegations] = await Promise.all([
     entriesOf(contract, false),
     cardsOf(contract),
     resultsOf(contract, tracks),
     rootsOf(contract),
     countHackers(contract),
+    delegationsOf(contract),
   ]);
 
   const rules = hackathon.rules;
@@ -65,7 +74,7 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
         <h1 className="mt-2 text-[clamp(1.75rem,3.5vw,2.5rem)] text-balance">{hackathon.name}</h1>
 
         <p className="mt-4 max-w-[42rem] text-ink-soft">
-          Everything below was read from the chain, not from us. Follow any link to check it against
+          Case decisions, votes and proof digests come from the chain. Follow links to check them against
           a block explorer, and hash the rules yourself to see that they are the ones announced
           before anybody entered.
         </p>
@@ -78,6 +87,8 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
             Back to the hackathon
           </Link>
         </p>
+
+        <OfflineCopy key={slug} slug={slug} />
 
         <div className="mt-10 grid gap-6">
           <AuditCheckpoint contract={contract} />
@@ -99,12 +110,33 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                 {rules.communityBps > 0 && (
                   <Line
                     label="One ballot"
-                    value={`${rules.votePower} points across at most ${rules.maxChoices} projects`}
+                    value={
+                      rules.voteMethod === 1
+                        ? `Ranked preferences, up to ${rules.maxChoices} projects, Borda count`
+                        : rules.voteMethod === 2
+                          ? `Quadratic votes, ${rules.votePower} credits, cost = votes², up to ${rules.maxChoices} projects`
+                          : `${rules.votePower} points across at most ${rules.maxChoices} projects`
+                    }
                     plain
                   />
                 )}
                 <Line label="Judges" value={String(rules.judges)} plain />
                 <Line label="Scorecards a project needs" value={String(rules.judgeQuorum)} plain />
+                <Line
+                  label="Judging mode"
+                  value={
+                    rules.sealer === null
+                      ? "Strict — judges commit and disclose on chain"
+                      : `Easy — sealed by ${rules.sealer}`
+                  }
+                  plain
+                />
+                <Line
+                  label="Missing-judge fallback"
+                  said={explainFallback(rules.missingJudgeFallback)}
+                  value={labelFallback(rules.missingJudgeFallback)}
+                  plain
+                />
               </>
             )}
           </Section>
@@ -150,6 +182,21 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
             <Line label="Admitted to take part" value={String(hackers)} plain />
           </Section>
 
+          <Section title="The code">
+            <Line
+              label="Wasm hash"
+              said="SHA-256 of the hackathon-core Wasm this deployment ships. Rebuild the release tag in the pinned container and compare; the digests must match."
+              value={coreWasmHash(WASM_RELEASE)}
+            />
+            <Line
+              label="Release tag"
+              said="The git tag whose container build produced that hash. CI publishes the same digests on the GitHub Release for the tag."
+              value={releaseTagLabel(WASM_RELEASE)}
+              waiting="No release tag has been cut yet; the hash above is the recorded testnet build."
+              plain
+            />
+          </Section>
+
           <Section title="The entries">
             {entries.length === 0 ? (
               <Empty>Nothing has been entered yet.</Empty>
@@ -171,6 +218,52 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
                     <Chain title="What the contract pinned about this project">
                       {entry.digest}
                     </Chain>
+
+                    {entry.contentCid !== null && (
+                      <>
+                        <p className="text-[0.875rem] text-ink-faint">
+                          Content CID:{" "}
+                          <span className="font-mono text-ink-soft">{entry.contentCid}</span>
+                        </p>
+                        {entry.fetchUrl !== null && (
+                          <p className="text-[0.875rem] text-ink-faint">
+                            Fetch independently:{" "}
+                            <a
+                              href={entry.fetchUrl}
+                              className="underline underline-offset-4 hover:text-ink break-all"
+                              rel="noreferrer"
+                              target="_blank"
+                            >
+                              {entry.fetchUrl}
+                            </a>
+                          </p>
+                        )}
+                        <p className="text-[0.8125rem] text-ink-faint">
+                          Hash the JSON at that URL the same way the submit form does
+                          (sorted keys, SHA-256) and compare it to the digest above. No
+                          StelHacks API is required.
+                        </p>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <AppealTimeline contract={contract} rules={rules} />
+
+          <Section title="Delegations">
+            {delegations.length === 0 ? (
+              <Empty>No vote is currently delegated.</Empty>
+            ) : (
+              <ul className="grid gap-2">
+                {delegations.map((entry) => (
+                  <li key={entry.voter} className="text-[0.9375rem] text-ink-soft">
+                    <span className="tabular-nums">{entry.voter}</span>
+                    {" delegates to "}
+                    <span className="tabular-nums">{entry.delegate}</span>
+                    {". Delegated weight is one ballot, dropped for any project the delegator belongs to."}
                   </li>
                 ))}
               </ul>
@@ -219,6 +312,7 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
 
                         <span className="text-[0.875rem] text-ink-soft">
                           decided {decisions[place.decidedBy] ?? "on score"}
+                          {place.underFallback && " · ranked under fallback"}
                           {place.paid && " · prize paid"}
                         </span>
                       </li>

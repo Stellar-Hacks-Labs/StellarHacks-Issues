@@ -1,0 +1,112 @@
+name: Release Wasm hashes
+
+# On every contracts release tag, build twice through the pinned container,
+# demand identical digests, and publish the Wasm plus hashes.json on the GitHub
+# Release. Anyone can rebuild the same tag and check the digests match.
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "contracts-v*"
+
+concurrency:
+  group: release-wasm-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-a:
+    name: Container build A
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build inside the pinned container
+        run: ./scripts/build-container.sh "$RUNNER_TEMP/wasm-a"
+
+      - name: Upload build A
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-build-a
+          path: ${{ runner.temp }}/wasm-a/
+          if-no-files-found: error
+
+  build-b:
+    name: Container build B
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build inside the pinned container
+        run: ./scripts/build-container.sh "$RUNNER_TEMP/wasm-b"
+
+      - name: Upload build B
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-build-b
+          path: ${{ runner.temp }}/wasm-b/
+          if-no-files-found: error
+
+  publish:
+    name: Compare and publish
+    needs: [build-a, build-b]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download build A
+        uses: actions/download-artifact@v4
+        with:
+          name: wasm-build-a
+          path: wasm-a
+
+      - name: Download build B
+        uses: actions/download-artifact@v4
+        with:
+          name: wasm-build-b
+          path: wasm-b
+
+      - name: Demand identical digests across independent builds
+        run: |
+          set -euo pipefail
+          echo "Build A:"
+          cat wasm-a/hashes.txt
+          echo "Build B:"
+          cat wasm-b/hashes.txt
+          # Compare by hash value, ignoring path prefix differences.
+          cut -d' ' -f1 wasm-a/hashes.txt | sort > /tmp/a.hashes
+          cut -d' ' -f1 wasm-b/hashes.txt | sort > /tmp/b.hashes
+          if ! diff -u /tmp/a.hashes /tmp/b.hashes; then
+            echo "Independent builds of ${GITHUB_REF_NAME} produced different Wasm hashes." >&2
+            exit 1
+          fi
+          # Also require the files themselves to match byte for byte.
+          cmp wasm-a/hackathon_core.wasm wasm-b/hackathon_core.wasm
+          cmp wasm-a/prize_vault.wasm wasm-b/prize_vault.wasm
+          echo "Independent builds match."
+
+      - name: Write hashes.json for the release
+        run: |
+          chmod +x contracts/scripts/publish-hashes.sh
+          ./contracts/scripts/publish-hashes.sh wasm-a "${GITHUB_REF_NAME}" hashes.json
+          cp hashes.json docs/releases/current.json
+
+      - name: Attach Wasm and hashes to the GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            wasm-a/hackathon_core.wasm
+            wasm-a/prize_vault.wasm
+            wasm-a/hashes.txt
+            hashes.json
+          fail_on_unmatched_files: true
+          generate_release_notes: true

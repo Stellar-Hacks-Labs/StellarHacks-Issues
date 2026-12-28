@@ -2,7 +2,9 @@
 
 The code this project has on chain, with the digest behind it. Nothing here is a
 secret; the point of the file is that anyone can check the code running on chain
-is the code in this repository.
+is the code in this repository. The configuration doctor parses the contract
+addresses listed below so a service pointed at an unpublished id fails before it
+starts (`backend/shared` → `docs/runbooks/index.md`).
 
 ## How to verify
 
@@ -146,7 +148,20 @@ the network publishes rather than what this repository intends to publish.
 
 ## Mainnet
 
-Nothing. M19.
+The pipeline exists; the live deployment does not, until an operator signs the
+prepared transactions. See `docs/mainnet-runbook.md`.
+
+| Piece | Path |
+|---|---|
+| Pinned toolchain | `contracts/rust-toolchain.toml` |
+| Container build | `contracts/Dockerfile`, `contracts/scripts/build-container.sh` |
+| Release hashes | `.github/workflows/release-wasm.yml` publishes `hashes.json` per `v*` / `contracts-v*` tag |
+| Prepared txs + record | `contracts/scripts/mainnet-prepare.sh` → `docs/mainnet-deployment.json` |
+| Post-deploy check | `contracts/scripts/mainnet-verify.sh` (exits non-zero on any Wasm mismatch) |
+| Proof page inputs | `docs/releases/current.json` / `frontend/lib/wasm-release.ts` |
+
+Two independent container builds of the same tag must produce identical digests;
+the release workflow fails the publish step if they do not.
 
 ## What walking a whole event caught
 

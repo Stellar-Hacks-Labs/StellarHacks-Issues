@@ -81,6 +81,9 @@ pub enum DataKey {
     RecusalCount(u32),
     /// The digest sealing every scorecard until the reveal.
     ScoreRoot,
+    /// One judge's strict-mode commitment for one project, posted during
+    /// judging and opened at the disclose.
+    Commitment(u32, Address),
     /// One judge's weighted total for one project, once revealed.
     Score(u32, Address),
     /// How many scorecards a project has had revealed, and their sum, so the
@@ -137,6 +140,13 @@ pub enum DataKey {
     /// state, because it is settled by the same kind of call as a prize and
     /// answers the same question: has this money already moved.
     SurplusSettled,
+    /// Who one voter delegated to, while that delegation is still active.
+    Delegation(Address),
+    /// The voters who currently delegate to one address.
+    Delegators(Address),
+    /// Every delegation still in force, so a reader can list them without
+    /// knowing the electorate in advance.
+    DelegationLog,
 }
 
 /// Pushes the instance entry's lifetime out. Called on every write, so an
@@ -455,6 +465,25 @@ pub fn load_score_root(env: &Env) -> Result<BytesN<32>, Error> {
 
 pub fn has_score_root(env: &Env) -> bool {
     env.storage().instance().has(&DataKey::ScoreRoot)
+}
+
+pub fn save_commitment(env: &Env, team: u32, judge: &Address, commitment: &BytesN<32>) {
+    let key = DataKey::Commitment(team, judge.clone());
+    env.storage().persistent().set(&key, commitment);
+    touch_entry(env, &key);
+}
+
+pub fn load_commitment(env: &Env, team: u32, judge: &Address) -> Result<BytesN<32>, Error> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Commitment(team, judge.clone()))
+        .ok_or(Error::NotFound)
+}
+
+pub fn has_commitment(env: &Env, team: u32, judge: &Address) -> bool {
+    env.storage()
+        .persistent()
+        .has(&DataKey::Commitment(team, judge.clone()))
 }
 
 pub fn has_score(env: &Env, team: u32, judge: &Address) -> bool {
@@ -824,6 +853,50 @@ pub fn sponsor_track_ids(env: &Env) -> Vec<Symbol> {
         .instance()
         .get(&DataKey::SponsorTrackIds)
         .unwrap_or_else(|| Vec::new(env))
+}
+
+/// The address this voter currently delegates to, if any.
+pub fn load_delegation(env: &Env, voter: &Address) -> Option<Address> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Delegation(voter.clone()))
+}
+
+pub fn save_delegation(env: &Env, voter: &Address, delegate: &Address) {
+    let key = DataKey::Delegation(voter.clone());
+    env.storage().persistent().set(&key, delegate);
+    touch_entry(env, &key);
+}
+
+pub fn clear_delegation(env: &Env, voter: &Address) {
+    env.storage()
+        .persistent()
+        .remove(&DataKey::Delegation(voter.clone()));
+}
+
+pub fn load_delegators(env: &Env, delegate: &Address) -> Vec<Address> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Delegators(delegate.clone()))
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+pub fn save_delegators(env: &Env, delegate: &Address, delegators: &Vec<Address>) {
+    let key = DataKey::Delegators(delegate.clone());
+    env.storage().persistent().set(&key, delegators);
+    touch_entry(env, &key);
+}
+
+pub fn load_delegation_log(env: &Env) -> Vec<(Address, Address)> {
+    env.storage()
+        .instance()
+        .get(&DataKey::DelegationLog)
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+pub fn save_delegation_log(env: &Env, log: &Vec<(Address, Address)>) {
+    env.storage().instance().set(&DataKey::DelegationLog, log);
+    touch(env);
 }
 
 pub fn load_constitution_hash(env: &Env) -> Result<BytesN<32>, Error> {

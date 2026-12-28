@@ -2,6 +2,31 @@ use soroban_sdk::contracttype;
 
 use crate::errors::Error;
 
+/// How a community ballot is cast and counted.
+//
+// Frozen with the rest of the constitution. An organizer who could switch
+// methods after the lock would be rewriting ballots that had already been
+// sealed under the other one.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum VoteMethod {
+    /// Each wallet places `power` points across at most `max_choices` projects.
+    /// This is the method every hackathon locked before version nine ran.
+    Points = 0,
+    /// Each wallet ranks up to `max_choices` projects. The community tally is
+    /// a Borda count: first place on a ballot of `max_choices` ranks is worth
+    /// `max_choices` points, last place is worth one, and an unranked project
+    /// is worth nothing. Documented in `docs/decisions.md`.
+    Ranked = 1,
+    /// Each wallet holds a credit budget of `power`. Casting `n` votes for one
+    /// project costs `n²` credits, and the community tally adds the votes
+    /// themselves rather than the credits they cost. Leftover credits are
+    /// allowed: an unused credit is simply not spent. Documented in
+    /// `docs/decisions.md`.
+    Quadratic = 2,
+}
+
 /// The judge and community shares are expressed in basis points and always add
 /// up to this total.
 pub const VOTE_SPLIT_TOTAL_BPS: u32 = 10_000;
@@ -35,6 +60,8 @@ pub struct VotePolicy {
     /// The community's share of the final score, in basis points.
     pub community_bps: u32,
     /// How many points one wallet has to place, all of which it must spend.
+    /// Under quadratic voting this is the credit budget instead, and a ballot
+    /// may leave credits unspent.
     //
     // Frozen with everything else that decides an outcome. An organizer who
     // could raise it mid week would be handing more influence to whoever had
@@ -46,7 +73,13 @@ pub struct VotePolicy {
     // A ceiling rather than a quota: a voter backing one project puts
     // everything on it, and this is what stops a ballot from being spread so
     // thin that it says nothing while still counting everywhere.
+    //
+    // Under ranked preferences this is the most ranks a ballot may name, and
+    // it is also the Borda scale: first place is worth this many points.
     pub max_choices: u32,
+    /// How ballots are cast. Hashed with the rest of the policy so a lock
+    /// freezes the method along with the split.
+    pub method: VoteMethod,
 }
 
 impl VotePolicy {
@@ -57,6 +90,7 @@ impl VotePolicy {
             community_bps: 0,
             power: 0,
             max_choices: 0,
+            method: VoteMethod::Points,
         }
     }
 
@@ -69,6 +103,39 @@ impl VotePolicy {
             community_bps: VOTE_SPLIT_TOTAL_BPS,
             power: DEFAULT_VOTE_POWER,
             max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Points,
+        }
+    }
+
+    /// A crowd vote counted by Borda rank rather than by points placed.
+    pub fn ranked() -> VotePolicy {
+        VotePolicy {
+            judge_bps: 0,
+            community_bps: VOTE_SPLIT_TOTAL_BPS,
+            power: 0,
+            max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Ranked,
+        }
+    }
+
+    /// Whether this vote is the ranked-preference method.
+    pub fn ranked_preferences(&self) -> bool {
+        self.method == VoteMethod::Ranked
+    }
+
+    /// Whether this vote is the quadratic credit-budget method.
+    pub fn quadratic_credits(&self) -> bool {
+        self.method == VoteMethod::Quadratic
+    }
+
+    /// A crowd vote whose cost is the square of the votes placed.
+    pub fn quadratic() -> VotePolicy {
+        VotePolicy {
+            judge_bps: 0,
+            community_bps: VOTE_SPLIT_TOTAL_BPS,
+            power: DEFAULT_VOTE_POWER,
+            max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Quadratic,
         }
     }
 
@@ -108,7 +175,30 @@ impl VotePolicy {
         ballots, which reads to anybody checking it as a community vote that was
         configured and then quietly switched off. */
         if !self.community_vote_enabled() {
-            if self.power != 0 || self.max_choices != 0 {
+            if self.power != 0 || self.max_choices != 0 || self.method != VoteMethod::Points {
+                return Err(Error::ConstitutionInvalid);
+            }
+
+            return Ok(());
+        }
+
+        if self.quadratic_credits() {
+            /* The budget is the whole rule. A quadratic ballot may spend less
+            than the budget, so the points-method floor of one point per
+            allowed choice does not apply: a wallet with one credit can still
+            cast one vote. */
+            if self.power == 0 || self.max_choices == 0 || self.power > MAX_VOTE_POWER {
+                return Err(Error::ConstitutionInvalid);
+            }
+
+            return Ok(());
+        }
+
+        if self.ranked_preferences() {
+            /* Ranked ballots do not spend a points budget. A document that
+            still named one would be describing two methods at once, and a
+            reader could not tell which of them the tally would follow. */
+            if self.power != 0 || self.max_choices == 0 {
                 return Err(Error::ConstitutionInvalid);
             }
 
@@ -140,6 +230,7 @@ mod test {
             community_bps,
             power: DEFAULT_VOTE_POWER,
             max_choices: DEFAULT_MAX_CHOICES,
+            method: VoteMethod::Points,
         }
     }
 
@@ -237,6 +328,50 @@ mod test {
     #[test]
     fn a_judges_only_split_carrying_a_ballot_size_is_rejected() {
         let mut contradictory = VotePolicy::judges_only();
+        contradictory.power = DEFAULT_VOTE_POWER;
+        contradictory.max_choices = DEFAULT_MAX_CHOICES;
+
+        assert_eq!(contradictory.validate(), Err(Error::ConstitutionInvalid));
+    }
+
+    #[test]
+    fn a_ranked_community_vote_needs_ranks_and_no_points_budget() {
+        assert_eq!(VotePolicy::ranked().validate(), Ok(()));
+
+        let mut budgeted = VotePolicy::ranked();
+        budgeted.power = DEFAULT_VOTE_POWER;
+        assert_eq!(budgeted.validate(), Err(Error::ConstitutionInvalid));
+
+        let mut empty = VotePolicy::ranked();
+        empty.max_choices = 0;
+        assert_eq!(empty.validate(), Err(Error::ConstitutionInvalid));
+    }
+
+    #[test]
+    fn a_judges_only_split_cannot_name_the_ranked_method() {
+        let mut contradictory = VotePolicy::judges_only();
+        contradictory.method = VoteMethod::Ranked;
+
+        assert_eq!(contradictory.validate(), Err(Error::ConstitutionInvalid));
+    }
+
+    #[test]
+    fn a_quadratic_community_vote_needs_a_credit_budget() {
+        assert_eq!(VotePolicy::quadratic().validate(), Ok(()));
+
+        let mut empty = VotePolicy::quadratic();
+        empty.power = 0;
+        assert_eq!(empty.validate(), Err(Error::ConstitutionInvalid));
+
+        let mut wide = VotePolicy::quadratic();
+        wide.max_choices = 0;
+        assert_eq!(wide.validate(), Err(Error::ConstitutionInvalid));
+    }
+
+    #[test]
+    fn a_judges_only_split_cannot_name_the_quadratic_method() {
+        let mut contradictory = VotePolicy::judges_only();
+        contradictory.method = VoteMethod::Quadratic;
         contradictory.power = DEFAULT_VOTE_POWER;
         contradictory.max_choices = DEFAULT_MAX_CHOICES;
 

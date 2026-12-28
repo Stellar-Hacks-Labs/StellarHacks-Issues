@@ -12,8 +12,17 @@ import { deploy, send, type Sent } from "../../lib/send";
 import { PRIZE_ASSETS } from "../../lib/money";
 import { feeBpsForPrize } from "../../lib/organizing";
 import { proveAddressHex } from "../../lib/wallet";
+import type { ownedTemplate } from "../../lib/owned-template";
+import { reviewed } from "../../lib/template";
 import { rulesFor } from "../../lib/rules";
 import { symbolOf, titleOf } from "../../lib/words";
+import {
+  CONTENT_LANGUAGES,
+  LANGUAGE_NAMES,
+  hashContent,
+  isContentLanguage,
+  type ContentLanguage,
+} from "../../lib/content";
 import {
   OPEN_TO_SPONSORS,
   WEIGHT_TOTAL_BPS,
@@ -70,6 +79,7 @@ export function Wizard({
   feeBps: grantedFeeBps,
   userId,
   editing = null,
+  source = null,
 }: {
   feeBps: number;
   userId: string;
@@ -83,10 +93,12 @@ export function Wizard({
    * kind of drift nobody finds until it is permanent.
    */
   editing?: string | null;
+  source?: Awaited<ReturnType<typeof ownedTemplate>>;
 }) {
   const { wallet, known, wrongNetwork } = useWallet();
   const router = useRouter();
 
+  const [approval, setApproval] = useState<string | null>(null);
   const [asset, setAsset] = useState("");
   const [tracks, setTracks] = useState<Track[]>([blankTrack()]);
   const [judges, setJudges] = useState<string[]>([""]);
@@ -127,6 +139,7 @@ export function Wizard({
     liveUrl: "optional",
     pitchDeck: "optional",
     deployedContract: "optional",
+    requireVerifiedRepository: false,
   });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Sent | null>(null);
@@ -144,6 +157,13 @@ export function Wizard({
   const [tags, setTags] = useState("");
   const [logo, setLogo] = useState("");
   const [banner, setBanner] = useState("");
+
+  /* The event's own words, and which language of them the lock commits to.
+     Only that language is hashed into the constitution; translations are added
+     afterwards from the manage page and never move the hash. */
+  const [contentLanguage, setContentLanguage] = useState<ContentLanguage>("en");
+  const [description, setDescription] = useState("");
+  const [rulesText, setRulesText] = useState("");
 
   /* The ticker for whichever token was picked, so an amount typed three cards
      further down says what it is an amount of. Empty until one is chosen, which
@@ -367,6 +387,26 @@ export function Wizard({
         setLocation(String(written.location ?? ""));
         setLogo(String(written.logo_url ?? ""));
         setBanner(String(written.banner_url ?? ""));
+        setDescription(String(written.description ?? ""));
+        setRulesText(String(written.rules ?? ""));
+
+        const language = written.content_language;
+        const home: ContentLanguage = isContentLanguage(language) ? language : "en";
+        setContentLanguage(home);
+
+        /* The track descriptions in the authoritative language, back onto the
+           tracks they belong to. Matched by symbol, which is how both sides
+           name a track. */
+        const said = new Map<string, string>(
+          (Array.isArray(written.track_descriptions) ? written.track_descriptions : [])
+            .filter((row: { language?: unknown }) => row.language === home)
+            .map((row: { track: string; description: string }) => [row.track, row.description]),
+        );
+
+        setTracks((was) =>
+          was.map((track) => ({ ...track, description: said.get(symbolOf(track.id)) ?? "" })),
+        );
+
         setTags(Array.isArray(written.tags) ? written.tags.join(", ") : "");
       }
 
@@ -393,11 +433,26 @@ export function Wizard({
     restoring a local copy over them would show somebody rules the contract does
     not hold.
   */
-  const kept = `stelhacks.create.draft.${userId}`;
+  const kept = `stelhacks.create.draft.${userId}${source ? "." + source.contract : ""}`;
   const [restored, setRestored] = useState(editing !== null);
 
   useEffect(() => {
     if (editing !== null) {
+      return;
+    }
+
+    if (source) {
+      const fields = source.fields;
+      setTracks(fields.tracks);
+      setCommunityBps(fields.communityBps);
+      setRequires(fields.requires);
+      setRulesText(source.text);
+      setSettlementDelay(fields.settlementDelay);
+      setOpenRegistration(fields.openRegistration);
+      setVisibility(asVisibility(fields.visibility));
+      setSponsorship(fields.sponsorship);
+      setAllowance(closestAllowance(fields.extensions));
+      setRestored(true);
       return;
     }
 
@@ -418,6 +473,12 @@ export function Wizard({
         text(was.tags, setTags);
         text(was.logo, setLogo);
         text(was.banner, setBanner);
+        text(was.description, setDescription);
+        text(was.rulesText, setRulesText);
+
+        if (isContentLanguage(was.contentLanguage)) {
+          setContentLanguage(was.contentLanguage);
+        }
 
         if (Array.isArray(was.tracks) && was.tracks.length > 0) {
           setTracks(was.tracks);
@@ -466,12 +527,12 @@ export function Wizard({
     }
 
     setRestored(true);
-  }, [editing, kept]);
+  }, [editing, kept, source]);
 
   useEffect(() => {
     /* Not before the restore has run, or the first render would write the empty
        defaults over the draft it is about to load. */
-    if (!restored || editing !== null) {
+    if (source || !restored || editing !== null) {
       return;
     }
 
@@ -495,6 +556,9 @@ export function Wizard({
           tags,
           logo,
           banner,
+          contentLanguage,
+          description,
+          rulesText,
         } satisfies Kept),
       );
     } catch {
@@ -502,6 +566,7 @@ export function Wizard({
          stops surviving a reload. */
     }
   }, [
+    source,
     restored,
     editing,
     kept,
@@ -520,6 +585,9 @@ export function Wizard({
     tags,
     logo,
     banner,
+    contentLanguage,
+    description,
+    rulesText,
   ]);
 
   /* Said as a sentence rather than only greying the button out, because a form
@@ -534,7 +602,12 @@ export function Wizard({
   const collides = new Set(priced.map((track) => track.id)).size !== priced.length;
   const visibilityConflictsWithVote = visibility === 2 && communityBps > 0;
 
+  const review = JSON.stringify({ dates, asset, tracks, priced, rulesText, judges, allowance, requires,
+    visibility, settlementDelay, communityBps, openRegistration, sponsorship });
+  const approved = !source || (reviewed(review, approval, source.owner, wallet?.address)
+    && judges.filter((a) => a.length === 56).length >= source.fields.quorum);
   const ready =
+    approved &&
     platformFee !== null &&
     name.trim().length > 0 &&
     asset.length === 56 &&
@@ -558,7 +631,7 @@ export function Wizard({
     /* The fee is checked here as well as in `ready`, because this is the guard
        that makes the draft below well typed rather than the one that greys out
        a button. */
-    if (wallet === null || platformFee === null) {
+    if (!approved || wallet === null || platformFee === null) {
       return;
     }
 
@@ -570,8 +643,24 @@ export function Wizard({
        conversion happens once, here, rather than at five call sites. */
     const opensAt = secondsAt(dates.opens);
 
+    /* What the lock commits to about the event's words: the authoritative
+       language's description, rules and track descriptions, under the same
+       symbols the tracks carry on chain. Translations are not here at all. */
+    const metadataHash = await hashContent({
+      authoritative: contentLanguage,
+      versions: {
+        [contentLanguage]: {
+          description: description.trim(),
+          rules: rulesText.trim(),
+          tracks: Object.fromEntries(
+            priced.map((track) => [track.id, (track.description ?? "").trim()]),
+          ),
+        },
+      },
+    });
+
     const draft: Draft = {
-      metadataHash: new Uint8Array(32),
+      metadataHash,
       prizeAsset: asset,
       /* The converted table, never the typed one. The contract has no notion of
          a dollar and would read 3000 as three thousand lumens. */
@@ -587,7 +676,8 @@ export function Wizard({
 
         return named.length > 0 ? named : [{ address: wallet.address, tracks: [] }];
       })(),
-      judgeQuorum: 1,
+      judgeQuorum: source?.fields.quorum ?? 1,
+      missingJudgeFallback: source?.fields.fallback ?? { kind: "exclude" },
       communityBps,
       visibility,
       schedule: {
@@ -603,10 +693,11 @@ export function Wizard({
          and the one somebody would be surprised to find switched off. */
       requires,
       openRegistration,
-      multiTeamAllowed: false,
-      maxTeamSize: 5,
+      multiTeamAllowed: source?.fields.multiTeamAllowed ?? false,
+      maxTeamSize: source?.fields.maxTeamSize ?? 5,
       settlementDelay,
-      extensions: {
+      extensions: source && allowance === closestAllowance(source.fields.extensions)
+        ? source.fields.extensions : {
         times: EXTENSION_ALLOWANCES[allowance]!.times,
         seconds: EXTENSION_ALLOWANCES[allowance]!.seconds,
       },
@@ -769,6 +860,19 @@ export function Wizard({
           ...(proof ?? {}),
           name: name.trim(),
           tagline: tagline.trim(),
+          /* Sent exactly as hashed, trimmed the same way. What is stored has to
+             be what was hashed or the page would report a mismatch the
+             organizer did not cause. */
+          description: description.trim(),
+          rules: rulesText.trim(),
+          content_language: contentLanguage,
+          track_descriptions: priced
+            .filter((track) => (track.description ?? "").trim().length > 0)
+            .map((track) => ({
+              track: track.id,
+              language: contentLanguage,
+              description: (track.description ?? "").trim(),
+            })),
           location: location.trim(),
           logo_url: logo.trim(),
           banner_url: banner.trim(),
@@ -827,6 +931,51 @@ export function Wizard({
             value={tagline}
             onChange={setTagline}
             placeholder="Build payments that settle in five seconds"
+          />
+
+          {/* The language the event is promised in. One is authoritative, and
+              only its text is committed to by the rules lock; a translation can
+              be added later without touching the lock. Chosen before the text
+              below because it is a statement about that text. */}
+          <label className="grid gap-2">
+            <span className="label text-[0.875rem] text-ink">Authoritative language</span>
+
+            <select
+              value={contentLanguage}
+              onChange={(event) =>
+                isContentLanguage(event.target.value) && setContentLanguage(event.target.value)
+              }
+              className="h-12 rounded-[0.625rem] bg-paper px-4 text-[1.0625rem] text-ink ring-1 ring-inset ring-rule outline-none focus:ring-2 focus:ring-ink"
+            >
+              {CONTENT_LANGUAGES.map((language) => (
+                <option key={language} value={language}>
+                  {LANGUAGE_NAMES[language]}
+                </option>
+              ))}
+            </select>
+
+            <span className="text-[0.875rem] text-ink-faint">
+              The description, rules and track descriptions below are written in
+              this language and are the ones the rules lock commits to. If a
+              translation ever disagrees with them, they govern. Translations
+              are added afterwards and are never part of the lock.
+            </span>
+          </label>
+
+          <Field
+            label="Full description"
+            lines={6}
+            value={description}
+            onChange={setDescription}
+            placeholder="What the event is, who it is for, what you expect people to build."
+          />
+
+          <Field
+            label="Rules"
+            lines={6}
+            value={rulesText}
+            onChange={setRulesText}
+            placeholder="Anything about taking part that the structured rules below cannot say."
           />
 
           <TagField value={tags} onChange={setTags} />
@@ -1251,6 +1400,31 @@ export function Wizard({
                 rule={requires.deployedContract}
                 onChange={(next) => setRequires({ ...requires, deployedContract: next })}
               />
+
+              <label className="mt-3 flex items-start gap-3 rounded-[0.75rem] border border-rule px-4 py-3">
+                <input
+                  type="checkbox"
+                  checked={requires.requireVerifiedRepository}
+                  onChange={(event) =>
+                    setRequires({
+                      ...requires,
+                      requireVerifiedRepository: event.target.checked,
+                    })
+                  }
+                  className="mt-1 size-4 accent-ink"
+                />
+                <span className="grid gap-1">
+                  <span className="text-[1rem] font-medium text-ink">
+                    Require a verified GitHub repository
+                  </span>
+                  <span className="text-[0.875rem] leading-relaxed text-ink-soft">
+                    Off by default: submissions still show a verification badge.
+                    Turn this on to refuse entries whose repository is not owned
+                    or collaborated on by a team member with a linked GitHub
+                    account.
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 
@@ -1339,6 +1513,27 @@ export function Wizard({
           <p className="tabular text-right text-[1.75rem]">{figure(deposit)}</p>
         </div>
       </section>
+
+      {source && (
+        <section className="space-y-3 rounded-xl border p-4">
+          <h2>Compare with the completed hackathon</h2>
+          <p>Source {source.contract}. Dates start fresh. Enter new prizes and judges.
+            The original judge quorum is {source.fields.quorum}. Connect the original organizer wallet to continue.</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div><h3>Original rules and prizes in smallest units</h3>
+              <pre className="whitespace-pre-wrap break-words text-sm">{JSON.stringify({
+                ...source.fields, rules: source.text, datesUTCSeconds: source.previousDates,
+                prizes: source.previousPrizes,
+              }, null, 2)}</pre></div>
+            <div><h3>New draft and local dates</h3>
+              <pre className="whitespace-pre-wrap break-words text-sm">{JSON.stringify(JSON.parse(review), null, 2)}</pre></div>
+          </div>
+          <label><input type="checkbox" checked={approval === review}
+            onChange={(event) => setApproval(event.target.checked ? review : null)} />
+            I reviewed the new dates and prize table before creation.
+          </label>
+        </section>
+      )}
 
       {/* Centred under the column rather than pinned to its left edge, so the
           last thing on a long centred form is where the eye already is. */}
@@ -1448,6 +1643,18 @@ function TrackForm({
         </div>
 
         {removable && <Remove onClick={onRemove} />}
+      </div>
+
+      {/* Written in the event's authoritative language and committed to by the
+          lock, so it is part of what cannot change afterwards. */}
+      <div className="mt-6 max-w-[38rem]">
+        <Field
+          label="What this track is about"
+          lines={3}
+          value={track.description ?? ""}
+          onChange={(description) => onChange({ ...track, description: description.slice(0, 2000) })}
+          placeholder="Optional. Shown with the judging criteria."
+        />
       </div>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-2">
@@ -1688,12 +1895,15 @@ function Field({
   onChange,
   placeholder,
   mono = false,
+  lines,
 }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
   placeholder: string;
   mono?: boolean;
+  /** Rows of a text area, for text that runs to paragraphs. Absent for a single line. */
+  lines?: number;
 }) {
   return (
     <label className="grid gap-2">
@@ -1708,14 +1918,24 @@ function Field({
           "StellarTürkiye" and the field looks broken rather than strict. What
           gets saved is trimmed at submit, which is where it belongs: a value is
           tidied when it is committed, not while somebody is still typing it. */}
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        className={`h-12 rounded-[0.625rem] bg-paper px-4 text-[1.0625rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink ${
-          mono ? "tabular text-[0.9375rem]" : ""
-        }`}
-      />
+      {lines !== undefined ? (
+        <textarea
+          rows={lines}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          className="rounded-[0.625rem] bg-paper px-4 py-3 text-[1.0625rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+        />
+      ) : (
+        <input
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          className={`h-12 rounded-[0.625rem] bg-paper px-4 text-[1.0625rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink ${
+            mono ? "tabular text-[0.9375rem]" : ""
+          }`}
+        />
+      )}
     </label>
   );
 }
@@ -2026,6 +2246,9 @@ interface Kept {
   tags: string;
   logo: string;
   banner: string;
+  contentLanguage: ContentLanguage;
+  description: string;
+  rulesText: string;
 }
 
 /** Unknown or older draft values fail closed rather than opening a gallery. */

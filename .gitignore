@@ -42,3 +42,6 @@ test_snapshots/
 
 # Vercel
 .vercel
+
+# Contract build / deploy outputs
+contracts/out/

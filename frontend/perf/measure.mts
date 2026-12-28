@@ -51,6 +51,10 @@ function estimateJavaScriptSize(route: string): number {
   
   // For now, return a reasonable estimate based on route type
   const baseSize = 150 * 1024; // Base Next.js + React
+
+  if (route.startsWith('/embed/')) {
+    return 0; // Static HTML document, no script at all
+  }
   
   if (route === '/') {
     return baseSize + 80 * 1024; // Landing with animations
