@@ -22,4 +22,6 @@ const encoder = new Client({
   rpcUrl: "https://example.invalid",
 });
 
-export const spec: Spec = encoder.spec;
+/* Cast across the workspace's two installs of the SDK. The bindings package
+   and this package resolve their own copies; the runtime value is the same. */
+export const spec = encoder.spec as unknown as Spec;

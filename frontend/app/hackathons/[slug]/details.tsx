@@ -545,6 +545,10 @@ function needed(rules: Rules): string {
     .filter(([, rule]) => rule === "required")
     .map(([said]) => said as string);
 
+  if (rules.requires.requireVerifiedRepository) {
+    parts.push("a verified GitHub repository");
+  }
+
   return parts.length === 0 ? "A link, and nothing else is compulsory" : upper(parts.join(", "));
 }
 
