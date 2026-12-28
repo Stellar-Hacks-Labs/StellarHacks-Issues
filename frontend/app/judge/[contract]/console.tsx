@@ -22,9 +22,23 @@ import {
   type Inclusion,
 } from "../../../lib/judge";
 import { rememberCard, sealedCardsOf, type SealedCard } from "../../../lib/judged";
+import {
+  declarationsBy,
+  fromRows,
+  queueNotice,
+  withoutConflicts,
+  type Declaration,
+} from "../../../lib/conflicts";
+import { ConflictList } from "./conflict-list";
+import { Declare } from "./declare";
+import { DeclareConfirm } from "./declare-confirm";
 import { commitScorecard, discloseScorecard } from "../../../lib/strict";
 import { proveAddress } from "../../../lib/wallet";
 import { toHex } from "../../../lib/hex";
+import { figure, rawOf, within, worthOf } from "../../../lib/marks";
+import { commitmentOf, type CriterionGuidance, type JudgingGuidance } from "../../../lib/content";
+import { writtenContentOf } from "../../../lib/guidance";
+import { GuidanceNote } from "../../components/guidance-note";
 import { AiReviewPanel } from "./ai-review";
 import { StrictPanel } from "./strict-panel";
 
@@ -54,6 +68,10 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
      mark a number. The name, the mark and the line under them are written on
      our side and come from the same place the public gallery draws them. */
   const [cards, setCards] = useState<Record<number, Card>>({});
+  /* How the organizer asked for each criterion to be read, and whether it is
+     still the text the rules were locked with. */
+  const [guidance, setGuidance] = useState<JudgingGuidance>({});
+  const [guidanceChanged, setGuidanceChanged] = useState(false);
   const [held, setHeld] = useState<Record<number, SealedCard>>({});
   const [busy, setBusy] = useState<number | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -63,9 +81,14 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
   const [mode, setMode] = useState<"manual" | "ai">("manual");
   /* The projects the AI review sent here to be scored, or every one. */
   const [focus, setFocus] = useState<Set<number> | null>(null);
+  /* What this judge has declared a conflict with, and whether they have been
+     through the declaration step this visit. The declarations are the record;
+     the step is only what puts the question before the work. */
+  const [declared, setDeclared] = useState<Declaration[] | null>(null);
+  const [declaring, setDeclaring] = useState(true);
 
   const load = useCallback(async () => {
-    const [found, tracks, at, frozen, drawn] = await Promise.all([
+    const [found, tracks, at, frozen, drawn, written] = await Promise.all([
       entriesOf(contractId, false),
       rubricOf(contractId),
       phaseOf(contractId),
@@ -80,7 +103,21 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
            costs the page its looks and not its work: the entries, the rubric
            and the deadline all still arrived. */
         .catch(() => ({}) as Record<number, Card>),
+      fetch(`/api/hackathon?contract=${contractId}`)
+        .then((answer) => (answer.ok ? answer.json() : null))
+        .then((row: Record<string, unknown> | null) => (row === null ? null : writtenContentOf(row)))
+        /* The rubric still stands without the words around it. */
+        .catch(() => null),
     ]);
+
+    const said = written?.versions[written.authoritative]?.guidance;
+
+    if (written !== null && said !== undefined) {
+      setGuidance(said);
+      setGuidanceChanged(
+        (await commitmentOf(written, frozen?.metadataHash ?? null)) === "differs",
+      );
+    }
 
     setEntries(found);
     setRubric(tracks);
@@ -89,9 +126,36 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
     setCards(drawn);
   }, [contractId]);
 
+  /* The judge's own declarations, read as the signed in judge so the policies
+     decide what comes back. Null until the first answer: an empty list and a
+     list that has not arrived mean different things to a queue that hides
+     projects, and showing the sheets before it lands would show a project the
+     judge has already set aside. */
+  const readDeclarations = useCallback(async () => {
+    try {
+      const answered = await fetch(`/api/conflicts?contract=${contractId}`);
+
+      if (!answered.ok) {
+        setDeclared([]);
+
+        return;
+      }
+
+      const said = (await answered.json()) as { declarations?: Record<string, unknown>[] };
+
+      setDeclared(fromRows(said.declarations ?? []).declarations);
+    } catch {
+      /* A declaration that cannot be read is not a declaration that does not
+         exist, but the sealer refuses the card either way, so the page carries
+         on rather than stopping a judge who declared nothing. */
+      setDeclared([]);
+    }
+  }, [contractId]);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void readDeclarations();
+  }, [load, readDeclarations]);
 
   /* What this judge already handed in, read back from their own browser. A
      sealed card cannot be asked about — that is what sealing it means — so a
@@ -104,6 +168,11 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
     setHeld(address === null ? {} : sealedCardsOf(contractId, address));
   }, [contractId, address]);
 
+  /* Only this judge's own declarations bind this judge's queue. The route
+     returns whatever the policies allowed, which for an organizer reading their
+     own console would be everybody's. */
+  const mine = address === null ? [] : declarationsBy(address, declared ?? []);
+
   /*
     The wallet is not waited on.
 
@@ -115,6 +184,14 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
   if (entries === null || rubric === null) {
     return <p className="label text-ink-faint">Reading the contract</p>;
   }
+
+  const changedNotice = guidanceChanged && (
+    <p className="max-w-[46rem] text-[0.9375rem] leading-relaxed text-broken">
+      This event&apos;s text has changed since its rules were locked, so the
+      guidance here may not be what the teams entered under. Ask the organizer
+      before relying on it.
+    </p>
+  );
 
   /* Strict mode names no sealer: judges commit on chain themselves. Easy mode
      still needs the collection service that holds the sealed cards. */
@@ -129,6 +206,13 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
     );
   }
 
+  const valid = entries.filter((entry) => !entry.invalid);
+  /* A declared project leaves the queue rather than appearing disabled. The
+     sealer refuses its card whatever this page shows, so a row the judge cannot
+     use would only invite them to wonder whether the declaration registered. */
+  const queue = withoutConflicts(valid, mine);
+  const scoreable = queue.scoreable;
+
   if (strict) {
     if (address === null) {
       return (
@@ -139,10 +223,9 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
       );
     }
 
-    const scoreable = entries.filter((entry) => !entry.invalid);
-
     return (
       <div className="space-y-10">
+        {changedNotice}
         {scoreable.map((entry) => {
           const track = rubric.find((row) => row.track === entry.track);
           const marks = (track?.criteria ?? []).map((criterion) => ({
@@ -153,6 +236,18 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
           return (
             <div key={entry.team}>
               <h2 className="text-[1.125rem]">{cards[entry.team]?.title ?? `Team ${entry.team}`}</h2>
+
+              {(track?.criteria ?? []).map((criterion) => {
+                const said = guidance[entry.track]?.[criterion.id];
+
+                return said === undefined ? null : (
+                  <div key={criterion.id} className="mt-3">
+                    <p className="text-[1rem] text-ink">{titleOf(criterion.id)}</p>
+                    <GuidanceNote guidance={said} worth={worthOf(criterion)} />
+                  </div>
+                );
+              })}
+
               <StrictPanel
                 phase={phase}
                 scorecard={{ judge: address, team: entry.team, scores: marks }}
@@ -180,7 +275,6 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
     );
   }
 
-  const scoreable = entries.filter((entry) => !entry.invalid);
   const sealed = scoreable.filter((entry) => held[entry.team] !== undefined).length;
   const shown = focus === null ? scoreable : scoreable.filter((entry) => focus.has(entry.team));
 
@@ -236,14 +330,48 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
         <Standing phase={phase}>The results are announced at the reveal.</Standing>
         {board}
       </div>
+    ) : declared === null ? (
+      <p className="label text-ink-faint">Reading your declarations</p>
+    ) : declaring ? (
+      <div className="space-y-8">
+        <Declare
+          contractId={contractId}
+          judge={address}
+          entries={valid}
+          cards={cards}
+          declared={mine}
+          onDeclared={(declaration) =>
+            setDeclared([
+              ...(declared ?? []).filter(
+                (one) => !(one.judge === declaration.judge && one.team === declaration.team),
+              ),
+              declaration,
+            ])
+          }
+        />
+
+        <DeclareConfirm declared={mine.length} onConfirm={() => setDeclaring(false)} />
+      </div>
     ) : (
       <div className="space-y-8">
+        {queueNotice(queue) !== null && (
+          <p className="max-w-[46rem] text-[0.9375rem] leading-relaxed text-ink-soft">
+            {queueNotice(queue)}
+          </p>
+        )}
+
+        <ConflictList declared={mine} cards={cards} />
+
         {scoreable.length === 0 ? (
           <p className="max-w-[38rem] text-[1rem] leading-relaxed text-ink-soft">
-            No projects to score.
+            {queue.setAside.length > 0
+              ? "You declared a conflict with every project here, so there is nothing for you to score."
+              : "No projects to score."}
           </p>
         ) : (
           <>
+            {changedNotice}
+
             {focus !== null && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-[0.75rem] bg-paper-sunk px-5 py-3 ring-1 ring-inset ring-rule">
                 <p className="text-[0.9375rem] text-ink-soft">
@@ -264,6 +392,7 @@ export function JudgeConsole({ contractId }: { contractId: string }) {
                 entry={entry}
                 card={cards[entry.team]}
                 criteria={rubric.find((track) => track.track === entry.track)?.criteria ?? []}
+                guidance={guidance[entry.track] ?? {}}
                 judge={address}
                 ready={known && rules !== null}
                 contractId={contractId}
@@ -490,6 +619,7 @@ function Scoresheet({
   entry,
   card,
   criteria,
+  guidance,
   judge,
   ready,
   contractId,
@@ -504,6 +634,8 @@ function Scoresheet({
   /** How the project presents itself, absent when nobody wrote anything. */
   card: Card | undefined;
   criteria: { id: string; weightBps: number }[];
+  /** What the organizer said about scoring this track, by criterion. */
+  guidance: Record<string, CriterionGuidance>;
   judge: string | null;
   ready: boolean;
   contractId: string;
@@ -691,43 +823,48 @@ function Scoresheet({
                   const worth = worthOf(criterion);
 
                   return (
-                    <label
-                      key={criterion.id}
-                      className="flex items-center justify-between gap-4 border-b border-rule py-3.5"
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-[1rem] leading-tight text-ink">
-                          {titleOf(criterion.id)}
+                    <div key={criterion.id} className="border-b border-rule py-3.5">
+                      <label className="flex items-center justify-between gap-4">
+                        <span className="min-w-0">
+                          <span className="block text-[1rem] leading-tight text-ink">
+                            {titleOf(criterion.id)}
+                          </span>
+
+                          {/* The weight said as points rather than as a
+                              percentage, because points is what is being typed
+                              into the box beside it. */}
+                          <span className="label mt-1 block text-ink-faint">
+                            worth {figure(worth)} of the 100
+                          </span>
                         </span>
 
-                        {/* The weight said as points rather than as a
-                            percentage, because points is what is being typed
-                            into the box beside it. */}
-                        <span className="label mt-1 block text-ink-faint">
-                          worth {figure(worth)} of the 100
-                        </span>
-                      </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <input
+                            value={scores[criterion.id] ?? ""}
+                            onChange={(event) =>
+                              setScores({
+                                ...scores,
+                                [criterion.id]: within(event.target.value, worth),
+                              })
+                            }
+                            inputMode="decimal"
+                            placeholder="0"
+                            aria-label={`${titleOf(criterion.id)}, out of ${figure(worth)}`}
+                            className="tabular h-10 w-20 rounded-[0.5rem] bg-paper-sunk px-3 text-right text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
+                          />
 
-                      <span className="flex shrink-0 items-center gap-2">
-                        <input
-                          value={scores[criterion.id] ?? ""}
-                          onChange={(event) =>
-                            setScores({
-                              ...scores,
-                              [criterion.id]: within(event.target.value, worth),
-                            })
-                          }
-                          inputMode="decimal"
-                          placeholder="0"
-                          aria-label={`${titleOf(criterion.id)}, out of ${figure(worth)}`}
-                          className="tabular h-10 w-20 rounded-[0.5rem] bg-paper-sunk px-3 text-right text-[1rem] text-ink ring-1 ring-inset ring-rule outline-none transition-shadow duration-150 ease-settle focus:ring-2 focus:ring-ink"
-                        />
-
-                        <span className="label w-12 text-ink-faint">
-                          of {figure(worth)}
+                          <span className="label w-12 text-ink-faint">
+                            of {figure(worth)}
+                          </span>
                         </span>
-                      </span>
-                    </label>
+                      </label>
+
+                      {/* Outside the label, so opening the examples does not
+                          land in the box beside them. */}
+                      {guidance[criterion.id] !== undefined && (
+                        <GuidanceNote guidance={guidance[criterion.id]!} worth={worth} />
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -933,54 +1070,6 @@ function Visit({
       {children}
     </a>
   );
-}
-
-/** What one criterion is worth on a hundred point card. */
-function worthOf(criterion: { weightBps: number }): number {
-  return criterion.weightBps / 100;
-}
-
-/**
- * A mark out of the criterion's weight, as the contract wants it.
- *
- * Every criterion is nought to a hundred on chain and the weight is applied
- * there, so a thirty seven out of forty is a ninety two and a half out of a
- * hundred. The contract takes whole numbers, which puts the finest mark this
- * form can express at a hundredth of the criterion's weight — four tenths of a
- * point on a forty point criterion. Rounding here is the interface rounding,
- * which is the only place in this product allowed to.
- */
-function rawOf(points: number, worth: number): number {
-  if (worth <= 0) {
-    return 0;
-  }
-
-  return Math.max(0, Math.min(100, Math.round((points / worth) * 100)));
-}
-
-/**
- * What was typed, kept inside the criterion.
- *
- * A mark above the weight is not a stricter judge, it is a card the rubric
- * cannot hold, so it is clamped as it is typed rather than refused at the end.
- * A decimal point is allowed through because a criterion worth forty is not
- * marked in whole numbers by everybody.
- */
-function within(typed: string, worth: number): string {
-  const kept = typed.replace(/[^0-9.]/g, "").replace(/(\.[^.]*)\./g, "$1");
-
-  if (kept.length === 0) {
-    return "";
-  }
-
-  const value = Number(kept);
-
-  return Number.isFinite(value) && value > worth ? figure(worth) : kept.slice(0, 5);
-}
-
-/** A number as a rubric writes it: no trailing zero where it says nothing. */
-function figure(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10);
 }
 
 /**

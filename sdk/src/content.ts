@@ -37,7 +37,24 @@ export interface ContentVersion {
   rules?: string;
   /** A sentence or more about each track, keyed by the track's symbol. */
   tracks?: Record<string, string>;
+  /** How judges are asked to read the rubric. */
+  guidance?: JudgingGuidance;
 }
+
+/** An example of what one mark looks like, on the contract's nought to a hundred scale. */
+export interface Anchor {
+  score: number;
+  example: string;
+}
+
+/** What the organizer says about scoring one criterion. */
+export interface CriterionGuidance {
+  text?: string;
+  anchors?: Anchor[];
+}
+
+/** Guidance by track symbol, then by criterion symbol. */
+export type JudgingGuidance = Record<string, Record<string, CriterionGuidance>>;
 
 /** Every language an event has been written in, and which one is authoritative. */
 export interface LocalizedContent {
@@ -58,6 +75,10 @@ export function isContentLanguage(value: unknown): value is ContentLanguage {
  * (a browser textarea submits `\r\n`, a file read on Linux has `\n`), and a
  * missing part and an empty one are the same thing. The text is not trimmed:
  * the words are the organizer's, and trailing space is theirs to keep.
+ *
+ * Judging guidance is a last key that is present only when somebody wrote some.
+ * Events locked before guidance existed hashed a document without it, and an
+ * always present empty list would have changed every one of those digests.
  */
 export function canonicalContent(language: ContentLanguage, version: ContentVersion): Uint8Array {
   const tracks = Object.entries(version.tracks ?? {})
@@ -66,14 +87,42 @@ export function canonicalContent(language: ContentLanguage, version: ContentVers
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([id, description]) => ({ id, description }));
 
+  const guidance = canonicalGuidance(version.guidance);
+
   const body = JSON.stringify({
     language,
     description: normal(version.description),
     rules: normal(version.rules),
     tracks,
+    ...(guidance.length > 0 ? { guidance } : {}),
   });
 
   return new TextEncoder().encode(`${CONTENT_DOMAIN}${body}`);
+}
+
+/** Guidance in one order, whatever order it was typed or stored in. */
+function canonicalGuidance(guidance: JudgingGuidance | undefined) {
+  return Object.entries(guidance ?? {})
+    .map(([track, criteria]) => ({
+      track,
+      criteria: Object.entries(criteria)
+        .map(([criterion, said]) => ({
+          criterion,
+          text: normal(said.text),
+          anchors: (said.anchors ?? [])
+            .map(({ score, example }) => ({ score, example: normal(example) }))
+            .filter(({ example }) => example.length > 0)
+            .sort((a, b) => a.score - b.score || order(a.example, b.example)),
+        }))
+        .filter(({ text, anchors }) => text.length > 0 || anchors.length > 0)
+        .sort((a, b) => order(a.criterion, b.criterion)),
+    }))
+    .filter(({ criteria }) => criteria.length > 0)
+    .sort((a, b) => order(a.track, b.track));
+}
+
+function order(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**

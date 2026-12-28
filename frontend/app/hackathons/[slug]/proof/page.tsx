@@ -20,6 +20,9 @@ import { OfflineCopy } from "./offline-copy";
 import { BundleDownload } from "./bundle-download";
 import { AppealTimeline } from "./appeal-timeline";
 import { AuditCheckpoint } from "./audit-checkpoint";
+import { fromRows } from "../../../../lib/conflicts";
+import { serverClient } from "../../../../lib/supabase/server";
+import { Conflicts } from "./conflicts";
 import { delegationsOf } from "../../../../lib/delegations";
 
 /**
@@ -54,12 +57,17 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
   const contract = hackathon.contract_id;
   const tracks = await tracksOf(contract);
 
-  const [entries, cards, results, roots, hackers, delegations] = await Promise.all([
+  const [entries, cards, results, roots, hackers, declared, delegations] = await Promise.all([
     entriesOf(contract, false),
     cardsOf(contract),
     resultsOf(contract, tracks),
     rootsOf(contract),
     countHackers(contract),
+    /* Read with no session, like the rest of this page. The policy opens the
+       declarations to everybody from the reveal and to nobody before it, so a
+       visitor reading this page gets exactly what a visitor is allowed to
+       know, and the page never has to decide that for itself. */
+    declarationsOf(contract),
     delegationsOf(contract),
   ]);
 
@@ -289,6 +297,15 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
             />
           </Section>
 
+          <Section title="Declared conflicts">
+            <Conflicts
+              phase={hackathon.phase}
+              declarations={declared.declarations}
+              cards={cards}
+              unreadable={declared.unreadable}
+            />
+          </Section>
+
           <Section title="The result">
             {ranked.length === 0 ? (
               <Empty>No ranking has been computed yet.</Empty>
@@ -333,6 +350,30 @@ export default async function Proof({ params }: PageProps<"/hackathons/[slug]/pr
 }
 
 /** One titled card, which is how every long page here is broken up. */
+/**
+ * The declarations for this event, as a visitor.
+ *
+ * No session and no service role: `conflict_declarations` is readable by
+ * anybody from the reveal onwards and by the judge or organizer before it, so
+ * reading it with the anonymous key is what makes this page's answer the same
+ * answer a stranger gets. A deployment with no database configured has no
+ * declarations to show rather than an error on a page about proof.
+ */
+async function declarationsOf(contract: string) {
+  const db = await serverClient();
+
+  if (db === null) {
+    return { declarations: [], unreadable: 0 };
+  }
+
+  const { data } = await db
+    .from("conflict_declarations")
+    .select("contract_id, judge, team_id, relationship, note, declared_at")
+    .eq("contract_id", contract);
+
+  return fromRows(data ?? []);
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Card>

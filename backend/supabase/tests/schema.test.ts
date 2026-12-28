@@ -115,6 +115,7 @@ afterAll(async () => {
     "payments",
     "hackathon_translations",
     "track_descriptions",
+    "calibration_rounds",
     "hackathon_state",
     "hackathons",
   ]) {
@@ -442,6 +443,55 @@ describe("writing the text people type", () => {
 
     expect(project.error?.code).toBe("42501");
     expect(hackathon.error?.code).toBe("42501");
+  });
+});
+
+describe("the calibration round", () => {
+  beforeAll(async () => {
+    await must(
+      admin.from("calibration_rounds").insert({
+        contract_id: event.contract,
+        samples: [{ track: "payments", title: "A sample", url: "https://example.com" }],
+      }),
+    );
+    await must(
+      admin.from("calibration_marks").insert({
+        contract_id: event.contract,
+        sample: 0,
+        judge: someAddress(),
+        marks: { technical: 80 },
+      }),
+    );
+  });
+
+  it("gives no browser role a row, the organizer included", async () => {
+    for (const client of [visitor(), stranger.client, organizerUser.client]) {
+      for (const table of ["calibration_rounds", "calibration_marks"]) {
+        expect((await client.from(table).select("*")).error?.code).toBe("42501");
+      }
+    }
+  });
+
+  it("refuses practice marks for an event with no round", async () => {
+    const { error } = await admin.from("calibration_marks").insert({
+      contract_id: someContract(),
+      sample: 0,
+      judge: someAddress(),
+      marks: { technical: 80 },
+    });
+
+    expect(error?.code).toBe("23503");
+  });
+
+  it("takes every practice mark with the round when it is deleted", async () => {
+    await must(admin.from("calibration_rounds").delete().eq("contract_id", event.contract));
+
+    const { data } = await admin
+      .from("calibration_marks")
+      .select("sample")
+      .eq("contract_id", event.contract);
+
+    expect(data).toEqual([]);
   });
 });
 

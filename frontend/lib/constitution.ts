@@ -13,6 +13,7 @@
  */
 
 import entries from "./contract-spec.json";
+import type { CriterionGuidance } from "./content";
 import { CONSTITUTION_VERSION } from "./rules";
 
 /** Weights are basis points and a rubric has to add up to exactly this. */
@@ -55,6 +56,8 @@ const MAX_CHOICES = 3;
 export interface Criterion {
   id: string;
   weightBps: number;
+  /** For the judges. Committed to through `metadata_hash`, like the track's description. */
+  guidance?: CriterionGuidance;
 }
 
 export interface Prize {
