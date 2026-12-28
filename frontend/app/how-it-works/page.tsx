@@ -157,7 +157,7 @@ function Roles() {
         "Submit before the deadline. What goes on chain is a link and a hash of what you handed in, so nobody can swap it afterwards.",
         "If you are disqualified you get an appeal window, and the ranking waits for it.",
       ],
-      note: "A team prize is split equally between members and paid to each wallet directly. Nobody holds anybody else's share.",
+      note: "A team prize is split equally unless every member signs another split before the deadline, and paid to each wallet directly. Nobody holds anybody else's share.",
     },
   ];
 

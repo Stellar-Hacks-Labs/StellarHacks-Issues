@@ -36,12 +36,15 @@ pub const MAX_PLATFORM_FEE_BPS: u32 = 2_000;
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PlatformFee {
-    /// Where it goes. Named even at a zero rate, because an address that only
-    /// appears at some rates is a field readers have to check the rate to
-    /// interpret, and every other address in this document is unconditional.
+    /// Where it goes.
+    //
+    // Named even at a zero rate, because an address that only appears at some
+    // rates is a field readers have to check the rate to interpret, and every
+    // other address in this document is unconditional.
     pub collector: Address,
-    /// Basis points of the prize table. Zero is a real answer and the common one
-    /// for community events.
+    /// Basis points of the prize table.
+    //
+    // Zero is a real answer and the common one for community events.
     pub bps: u32,
 }
 

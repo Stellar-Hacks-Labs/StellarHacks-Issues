@@ -13,8 +13,11 @@ use crate::errors::Error;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum JudgingMode {
     /// The judge signs a scorecard off chain in a single action, paying no fee
-    /// and never having to come back. The collection service publishes a Merkle
-    /// root when the window closes, and the leaves at the reveal.
+    /// and never having to come back.
+    //
+    //
+    // The collection service publishes a Merkle root when the window closes,
+    // and the leaves at the reveal.
     //
     // This is the default because the alternative loses scorecards. A judge who
     // must return to reveal is a judge who sometimes does not, and a missing
@@ -24,7 +27,9 @@ pub enum JudgingMode {
     // gets an inclusion proof the moment the root is published.
     Easy(Address),
     /// The judge writes a commitment on chain themselves and opens it
-    /// themselves. Two transactions, no trust in any service.
+    /// themselves.
+    //
+    // Two transactions, no trust in any service.
     //
     // For events where the prize is large enough, or the dispute risk high
     // enough, that the easy mode's trust assumption is not acceptable.

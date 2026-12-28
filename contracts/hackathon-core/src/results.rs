@@ -70,7 +70,8 @@ pub struct Placement {
     pub judge_average: u32,
     pub community: u32,
     /// How this project was separated from the one placed directly above it.
-    /// The winner has nothing above them, so theirs reads as the score.
+    //
+    // The winner has nothing above them, so theirs reads as the score.
     pub decided_by: DecidedBy,
     /// True when this project was ranked under the missing-judge fallback
     /// rather than by meeting the announced quorum.
@@ -104,7 +105,7 @@ pub enum DecidedBy {
 // comparison is a pure function of its inputs. That matters more than it
 // sounds: a ranking that reaches into storage while it sorts is a ranking
 // nobody can reproduce off chain, and reproducing it is the entire promise.
-#[contracttype]
+#[contracttype(export = false)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Candidate {
     pub team: u32,

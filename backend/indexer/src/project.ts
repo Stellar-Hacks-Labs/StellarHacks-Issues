@@ -139,6 +139,10 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
         addMember(members, contract, Number(field["team"]), text(field["member"]), at);
         break;
 
+      case "MemberLeft":
+        members.delete(key(contract, String(Number(field["team"])), text(field["member"])));
+        break;
+
       // What they entered -----------------------------------------------------
 
       case "ProjectSubmitted": {
@@ -351,6 +355,43 @@ export function project(events: readonly ProjectedEvent[], reads: readonly Store
       pad(row.event_index),
     ]),
   };
+}
+
+/**
+ * Everybody who left a team and is not on it now.
+ *
+ * Kept apart from the projection because an upsert can only add. Somebody who
+ * left would otherwise keep the row an earlier pass wrote for them, and that row
+ * is what lets a member read their team's requests and answer for it in an
+ * appeal.
+ */
+export function departed(
+  events: readonly ProjectedEvent[],
+  members: readonly TeamMemberRow[],
+): Pick<TeamMemberRow, "contract_id" | "team_id" | "address">[] {
+  const current = new Set(
+    members.map((row) => key(row.contract_id, String(row.team_id), row.address)),
+  );
+  const gone = new Map<string, Pick<TeamMemberRow, "contract_id" | "team_id" | "address">>();
+
+  for (const event of events) {
+    if (event.name !== "MemberLeft") {
+      continue;
+    }
+
+    const row = {
+      contract_id: event.contract_id,
+      team_id: Number(event.fields["team"]),
+      address: text(event.fields["member"]),
+    };
+    const id = key(row.contract_id, String(row.team_id), row.address);
+
+    if (!current.has(id)) {
+      gone.set(id, row);
+    }
+  }
+
+  return [...gone.values()];
 }
 
 /**

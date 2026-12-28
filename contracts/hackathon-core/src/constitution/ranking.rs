@@ -27,17 +27,22 @@ pub fn ranked_under_fallback(score_count: u32, judge_quorum: u32, quorum_binds: 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TieBreakRule {
-    /// The higher judge score wins. Useful when the community share is what
-    /// pulled the two level.
+    /// The higher judge score wins.
+    //
+    // Useful when the community share is what pulled the two level.
     JudgeScore,
     /// The higher score on one named criterion wins, for example the technical
-    /// one. The criterion has to exist in every track, since a rule that cannot
-    /// be applied in some track leaves that track without a tie break.
+    /// one.
+    //
+    // The criterion has to exist in every track, since a rule that cannot be
+    // applied in some track leaves that track without a tie break.
     Criterion(Symbol),
     /// The higher community score wins.
     CommunityScore,
-    /// The project submitted first wins. This is the only rule guaranteed to
-    /// separate any two projects, which is why a chain has to end with it.
+    /// The project submitted first wins.
+    //
+    // This is the only rule guaranteed to separate any two projects, which is
+    // why a chain has to end with it.
     SubmissionOrder,
 }
 

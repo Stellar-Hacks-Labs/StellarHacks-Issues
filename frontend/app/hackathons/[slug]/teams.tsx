@@ -6,6 +6,7 @@ import { Button } from "../../components/primitives";
 import { SpecHeading, SpecLabel, SpecRow, SpecRows } from "../../components/spec";
 import { useWallet } from "../../components/wallet-context";
 import { hasRoom, isOn, rosterOf, type Roster, type Team } from "../../../lib/teams";
+import { SplitPanel } from "./split-panel";
 import { signJoin, submitJoin } from "../../../lib/join";
 import { ownersOf, teamNames, type Owner } from "../../../lib/team-names";
 import {
@@ -250,6 +251,8 @@ export function Teams({ contractId, boardHref }: { contractId: string; boardHref
                     (request) => request.teamId === team.id && request.applicant === address,
                   )}
                   onAsk={(note) => void ask(team, note)}
+                  contractId={contractId}
+                  onRosterChange={reread}
                 />
               ))}
             </ul>
@@ -291,6 +294,8 @@ function Card({
   busy,
   asked,
   onAsk,
+  contractId,
+  onRosterChange,
 }: {
   team: Team;
   /** What the team called itself, or nothing if nobody has named it. */
@@ -304,6 +309,8 @@ function Card({
   busy: string | null;
   asked: boolean;
   onAsk: (note: string) => void;
+  contractId: string;
+  onRosterChange: () => Promise<void>;
 }) {
   const [note, setNote] = useState("");
   const [open, setOpen] = useState(false);
@@ -359,6 +366,15 @@ function Card({
           </Button>
         ) : null}
       </div>
+
+      {on && address !== null && (
+        <SplitPanel
+          contractId={contractId}
+          team={team}
+          address={address}
+          onRosterChange={onRosterChange}
+        />
+      )}
 
       {open && canAsk && (
         <div className="mt-4 border-t border-rule pt-4">

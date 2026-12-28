@@ -6,6 +6,7 @@ use crate::organizers::OrganizingTeam;
 use crate::results::{NoAwardCase, Placement};
 use crate::roster::{Registration, Team};
 use crate::scorecard::{CriterionTally, ScoreTally};
+use crate::shares::{SplitProposal, TeamSplit};
 use crate::sponsorship::{SponsorTrack, Sponsorship};
 use crate::state::{CancellationCase, ExtensionUsage, HackathonState};
 use crate::submission::{DisqualificationCase, Submission};
@@ -37,7 +38,11 @@ const ENTRY_BUMP_THRESHOLD_LEDGERS: u32 = INSTANCE_BUMP_THRESHOLD_LEDGERS;
 // entry is a change the compiler sees. A typo in a raw symbol key writes to a
 // slot nobody reads, and that failure is silent, which is the worst shape a
 // storage bug can take when prize money is involved.
-#[contracttype]
+//
+// Left out of the published interface. No entry point takes or returns one, and
+// listing every slot with its reasoning cost five kilobytes of a binary the
+// network caps at 128.
+#[contracttype(export = false)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DataKey {
     /// The organizer and their collaborators.
@@ -147,6 +152,13 @@ pub enum DataKey {
     /// Every delegation still in force, so a reader can list them without
     /// knowing the electorate in advance.
     DelegationLog,
+    /// The prize split one team agreed on. Absent means equal shares.
+    TeamSplit(u32),
+    /// A split one team is still signing.
+    SplitProposal(u32),
+    /// How many splits one team has proposed, which outlives each proposal so
+    /// that an identifier is never handed out twice.
+    SplitProposalCount(u32),
 }
 
 /// Pushes the instance entry's lifetime out. Called on every write, so an
@@ -339,6 +351,55 @@ pub fn save_membership(env: &Env, who: &Address, teams: &Vec<u32>) {
     let key = DataKey::Membership(who.clone());
     env.storage().persistent().set(&key, teams);
     touch_entry(env, &key);
+}
+
+/// The split a team agreed on, or nothing when they share equally.
+pub fn load_team_split(env: &Env, team: u32) -> Option<TeamSplit> {
+    let key = DataKey::TeamSplit(team);
+    let split = env.storage().persistent().get(&key)?;
+    touch_entry(env, &key);
+
+    Some(split)
+}
+
+/// Writes the split in force. Nothing puts the team back on equal shares.
+pub fn save_team_split(env: &Env, team: u32, split: Option<&TeamSplit>) {
+    let key = DataKey::TeamSplit(team);
+    match split {
+        Some(split) => {
+            env.storage().persistent().set(&key, split);
+            touch_entry(env, &key);
+        }
+        None => env.storage().persistent().remove(&key),
+    }
+}
+
+pub fn load_split_proposal(env: &Env, team: u32) -> Option<SplitProposal> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::SplitProposal(team))
+}
+
+pub fn save_split_proposal(env: &Env, team: u32, proposal: &SplitProposal) {
+    let key = DataKey::SplitProposal(team);
+    env.storage().persistent().set(&key, proposal);
+    touch_entry(env, &key);
+}
+
+pub fn clear_split_proposal(env: &Env, team: u32) {
+    env.storage()
+        .persistent()
+        .remove(&DataKey::SplitProposal(team));
+}
+
+/// Takes the next proposal identifier for a team, counting from one.
+pub fn take_split_proposal_id(env: &Env, team: u32) -> u32 {
+    let key = DataKey::SplitProposalCount(team);
+    let id = env.storage().persistent().get(&key).unwrap_or(0u32) + 1;
+    env.storage().persistent().set(&key, &id);
+    touch_entry(env, &key);
+
+    id
 }
 
 pub fn save_submission(env: &Env, submission: &Submission) {

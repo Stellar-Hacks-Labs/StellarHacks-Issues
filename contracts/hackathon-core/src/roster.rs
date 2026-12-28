@@ -2,6 +2,7 @@ use soroban_sdk::{contracttype, Address, BytesN, Env, Vec};
 
 use crate::constitution::TeamPolicy;
 use crate::errors::Error;
+use crate::shares::TeamSplit;
 
 /// Where a request to take part stands.
 #[contracttype]
@@ -91,21 +92,21 @@ impl Registration {
 
 /// A team, as the contract sees it.
 //
-// A prize is split equally between everybody on the team, and the contract
-// pays each of them directly. There are no configurable shares: equal shares
-// always add up, so the whole class of failure where a team reaches the
-// deadline with a split that does not total a hundred percent cannot happen.
-// What it costs is the case where a team genuinely wanted an uneven split,
-// and that is a conversation they can have with their own money afterwards.
+// A prize is split equally between everybody on the team unless all of them
+// signed something else, and the contract pays each of them directly. Equal is
+// the answer that needs no agreement and always adds up, so a team that never
+// discusses money cannot reach the deadline with a broken split. An agreed one
+// is kept beside the team in [`TeamSplit`] and is only ever written whole.
 //
-// The captain is a member like any other and takes the same share. What being
-// captain means is being able to admit people, and nothing about the money.
+// The captain is a member like any other. What being captain means is being
+// able to admit people, and nothing about the money.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Team {
     pub id: u32,
-    /// Whoever founded the team and can admit people to it. They hold no claim
-    /// on the prize beyond the share every member takes.
+    /// Whoever founded the team and can admit people to it.
+    //
+    // They hold no claim on the prize beyond the share every member takes.
     pub captain: Address,
     /// Everyone on the team, the captain included and always first.
     pub members: Vec<Address>,
@@ -134,30 +135,74 @@ impl Team {
 
     /// What one member takes from a prize of `total`.
     //
-    // Everybody gets the same, and a prize that does not divide evenly leaves
-    // a remainder smaller than the team. Those units go to the earliest
-    // members one each, so the split is exact to the last unit rather than
-    // leaving a residue in the vault, and no two members ever differ by more
-    // than one. At Stellar's seven decimal places the difference is a
+    // Without an agreed split everybody weighs the same. A prize that does not
+    // divide evenly leaves a remainder smaller than the number of people taking
+    // part in it. Those units go to the earliest of them one each, so the split
+    // is exact to the last unit rather than leaving a residue in the vault, and
+    // members on equal terms never differ by more than one. Somebody whose part
+    // is nothing is passed over, because a stray unit would contradict the
+    // split they signed. At Stellar's seven decimal places the difference is a
     // millionth of a cent; it is handled at all because money that adds up to
     // slightly less than it should is the kind of thing that turns into a
     // question nobody can answer three months later.
     //
     // Nothing for somebody who is not on the team.
-    pub fn share_of(&self, total: i128, member: &Address) -> Option<i128> {
-        let size = self.size() as i128;
-        let base = total / size;
-        let remainder = total % size;
+    pub fn share_of(
+        &self,
+        total: i128,
+        split: Option<&TeamSplit>,
+        member: &Address,
+    ) -> Option<i128> {
+        let weight_at = |index: u32| match split {
+            Some(split) => split.shares.get(index).map_or(0, |share| share.bps) as i128,
+            None => 1,
+        };
+        let whole: i128 = (0..self.size()).map(weight_at).sum();
+
+        /* Divided before it is multiplied, with the leftover handled apart.
+        The result is the same floor and it cannot overflow, so an absurdly
+        large prize is still payable. */
+        let part = |weight: i128| (total / whole) * weight + (total % whole) * weight / whole;
+
+        let mut remainder = total - (0..self.size()).map(weight_at).map(part).sum::<i128>();
 
         for (index, candidate) in self.members.iter().enumerate() {
-            if &candidate == member {
-                let extra = i128::from((index as i128) < remainder);
+            let weight = weight_at(index as u32);
+            let extra = i128::from(weight > 0 && remainder > 0);
 
-                return Some(base + extra);
+            if &candidate == member {
+                return Some(part(weight) + extra);
             }
+
+            remainder -= extra;
         }
 
         None
+    }
+
+    /// The team without one of its members.
+    //
+    // A departing captain hands over to whoever has been there longest, since a
+    // team nobody can admit people to is broken in a way no signature fixes.
+    // The last one out is refused: a team of nobody could still hold an entry,
+    // and a prize it won would have no one to go to.
+    pub fn remove_member(&self, env: &Env, member: &Address) -> Result<Team, Error> {
+        if !self.has_member(member) {
+            return Err(Error::NotTeamMember);
+        }
+
+        let mut members = Vec::new(env);
+        for candidate in self.members.iter() {
+            if &candidate != member {
+                members.push_back(candidate);
+            }
+        }
+
+        Ok(Team {
+            id: self.id,
+            captain: members.first().ok_or(Error::TeamJoinRejected)?,
+            members,
+        })
     }
 
     /// Adds someone to the team, within the size the organizer announced.
@@ -206,8 +251,8 @@ mod test {
             .add_member(second.clone(), &TeamPolicy::small_teams())
             .unwrap();
 
-        assert_eq!(team.share_of(5_000, &captain), Some(2_500));
-        assert_eq!(team.share_of(5_000, &second), Some(2_500));
+        assert_eq!(team.share_of(5_000, None, &captain), Some(2_500));
+        assert_eq!(team.share_of(5_000, None, &second), Some(2_500));
     }
 
     /// The whole prize leaves the vault whatever the team size. A split that
@@ -230,7 +275,7 @@ mod test {
 
         let total: i128 = everyone
             .iter()
-            .map(|member| team.share_of(5_000, member).unwrap())
+            .map(|member| team.share_of(5_000, None, member).unwrap())
             .sum();
 
         assert_eq!(total, 5_000);
@@ -255,7 +300,7 @@ mod test {
 
         let shares: std::vec::Vec<i128> = everyone
             .iter()
-            .map(|member| team.share_of(5_000, member).unwrap())
+            .map(|member| team.share_of(5_000, None, member).unwrap())
             .collect();
 
         let highest = shares.iter().max().unwrap();
@@ -283,7 +328,7 @@ mod test {
 
         let shares: std::vec::Vec<i128> = everyone
             .iter()
-            .map(|member| team.share_of(2, member).unwrap())
+            .map(|member| team.share_of(2, None, member).unwrap())
             .collect();
 
         assert_eq!(shares.iter().sum::<i128>(), 2);
@@ -297,7 +342,7 @@ mod test {
         let captain = Address::generate(&env);
         let team = Team::found(&env, 1, captain.clone());
 
-        assert_eq!(team.share_of(5_000, &captain), Some(5_000));
+        assert_eq!(team.share_of(5_000, None, &captain), Some(5_000));
     }
 
     #[test]
@@ -305,7 +350,7 @@ mod test {
         let env = Env::default();
         let team = Team::found(&env, 1, Address::generate(&env));
 
-        assert_eq!(team.share_of(5_000, &Address::generate(&env)), None);
+        assert_eq!(team.share_of(5_000, None, &Address::generate(&env)), None);
     }
 
     #[test]

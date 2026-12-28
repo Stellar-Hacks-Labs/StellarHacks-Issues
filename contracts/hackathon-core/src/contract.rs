@@ -16,6 +16,9 @@ use crate::phase::Phase;
 use crate::results::{self, Candidate, NoAwardCase, Placement};
 use crate::roster::{Registration, Team};
 use crate::scorecard::{CriterionScore, CriterionTally, ScoreTally, Scorecard};
+use crate::shares::{
+    validate_shares, MemberShare, SplitProposal, TeamSplit, SPLIT_PROPOSAL_LIFETIME,
+};
 use crate::sponsorship::{Split, SponsorTrack, Sponsorship, TrackStatus, MAX_SPONSORSHIPS};
 use crate::state::{CancellationCase, ExtensionUsage, HackathonState};
 use crate::storage;
@@ -1118,11 +1121,17 @@ impl HackathonCore {
         member.require_auth();
 
         Self::require_open_and_approved(&env, &member)?;
+        Self::require_before_freeze(&env)?;
 
         let constitution = storage::load_constitution(&env)?;
         Self::require_free_to_join(&env, &member, &constitution.teams)?;
 
         let grown = team.add_member(member.clone(), &constitution.teams)?;
+
+        if let Some(split) = storage::load_team_split(&env, team_id) {
+            storage::save_team_split(&env, team_id, Some(&split.with_newcomer(&member)));
+        }
+        storage::clear_split_proposal(&env, team_id);
 
         storage::save_team(&env, &grown);
         Self::record_membership(&env, &member, team_id);
@@ -1130,6 +1139,111 @@ impl HackathonCore {
         events::member_joined(&env, &member, team_id);
 
         Ok(())
+    }
+
+    /// Takes the caller off a team.
+    //
+    // Only the person leaving signs, and only for themselves: a captain who
+    // could remove somebody could do it the night before the results. Nobody
+    // can leave once entries are frozen, because from then on the roster is
+    // the list of people a prize is owed to.
+    //
+    // A split still being signed lapses, since it named somebody who is gone.
+    // One already agreed stays, and what it does without them is described on
+    // [`TeamSplit`].
+    pub fn leave_team(env: Env, team_id: u32, member: Address) -> Result<(), Error> {
+        member.require_auth();
+        Self::require_before_freeze(&env)?;
+
+        let team = storage::load_team(&env, team_id)?.remove_member(&env, &member)?;
+
+        if let Some(split) = storage::load_team_split(&env, team_id) {
+            storage::save_team_split(&env, team_id, split.without(&env, &member).as_ref());
+        }
+        storage::clear_split_proposal(&env, team_id);
+
+        storage::save_team(&env, &team);
+        Self::forget_membership(&env, &member, team_id);
+
+        events::member_left(&env, &member, team_id, &team.captain);
+
+        Ok(())
+    }
+
+    /// Puts a new prize split to the team, signed by whoever proposes it.
+    //
+    // Nothing changes yet unless they are the only member. A second proposal
+    // replaces the first and starts collecting signatures again from one.
+    pub fn propose_split(
+        env: Env,
+        team_id: u32,
+        proposer: Address,
+        shares: Vec<MemberShare>,
+    ) -> Result<u32, Error> {
+        proposer.require_auth();
+        let closes_at = Self::require_before_freeze(&env)?;
+
+        let team = storage::load_team(&env, team_id)?;
+        if !team.has_member(&proposer) {
+            return Err(Error::NotTeamMember);
+        }
+        validate_shares(&team, &shares)?;
+
+        let proposal = SplitProposal {
+            id: storage::take_split_proposal_id(&env, team_id),
+            proposer: proposer.clone(),
+            shares,
+            expires_at: closes_at.min(env.ledger().timestamp() + SPLIT_PROPOSAL_LIFETIME),
+            approvals: vec![&env, proposer],
+        };
+
+        events::split_proposed(&env, team_id, &proposal);
+        Self::record_signatures(&env, &team, &proposal);
+
+        Ok(proposal.id)
+    }
+
+    /// Signs the split the team is looking at, and puts it in force if this was
+    /// the last signature missing.
+    //
+    // The caller names the proposal they read. Without that, somebody could
+    // replace the numbers a moment before a teammate's approval landed and have
+    // it count for the replacement.
+    pub fn approve_split(
+        env: Env,
+        team_id: u32,
+        member: Address,
+        proposal_id: u32,
+    ) -> Result<(), Error> {
+        member.require_auth();
+        Self::require_before_freeze(&env)?;
+
+        let team = storage::load_team(&env, team_id)?;
+        if !team.has_member(&member) {
+            return Err(Error::NotTeamMember);
+        }
+
+        let proposal = storage::load_split_proposal(&env, team_id)
+            .filter(|proposal| proposal.id == proposal_id)
+            .ok_or(Error::CaseNotOpen)?
+            .approve(&member, env.ledger().timestamp())?;
+
+        events::split_approved(&env, team_id, proposal_id, &member);
+        Self::record_signatures(&env, &team, &proposal);
+
+        Ok(())
+    }
+
+    /// The split a team agreed on, or nothing while they share equally.
+    pub fn team_split(env: Env, team_id: u32) -> Option<TeamSplit> {
+        storage::load_team_split(&env, team_id)
+    }
+
+    /// The split a team is still signing.
+    //
+    // It may have expired; the entry says when.
+    pub fn split_proposal(env: Env, team_id: u32) -> Option<SplitProposal> {
+        storage::load_split_proposal(&env, team_id)
     }
 
     /// Moves the hackathon into its next stage once the clock allows it.
@@ -2154,8 +2268,8 @@ impl HackathonCore {
 
     /// Pays one team member their share of one prize position.
     //
-    // A prize is split equally across the team and each member is paid
-    // directly, so the contract shows the last hop of the money rather than
+    // Each member is paid their part directly, equal unless the whole team
+    // signed another split, so the contract shows the last hop of the money rather than
     // stopping at the captain's address and leaving the rest to trust.
     //
     // One member at a time, and that is not a convenience. A Stellar account
@@ -2289,7 +2403,10 @@ impl HackathonCore {
             .ok_or(Error::ResultsNotFinalized)?;
 
         let team = storage::load_team(env, placement.team)?;
-        let share = team.share_of(worth, member).ok_or(Error::NotTeamMember)?;
+        let split = storage::load_team_split(env, team.id);
+        let share = team
+            .share_of(worth, split.as_ref(), member)
+            .ok_or(Error::NotTeamMember)?;
 
         Ok((team, share))
     }
@@ -2298,7 +2415,8 @@ impl HackathonCore {
     /// one has gone.
     //
     // A share of nothing is recorded without a transfer. It happens when a
-    // prize is smaller than the team, and the vault refuses to move zero, so
+    // prize is smaller than the team or a member agreed to take no part of it,
+    // and the vault refuses to move zero, so
     // paying it would fail rather than settle. Leaving it unrecorded would
     // hold the position open forever and stop the hackathon from ever closing.
     fn hand_over(
@@ -3216,6 +3334,52 @@ impl HackathonCore {
         let mut teams = storage::load_membership(env, who);
         teams.push_back(team_id);
         storage::save_membership(env, who, &teams);
+    }
+
+    fn forget_membership(env: &Env, who: &Address, team_id: u32) {
+        let mut teams = storage::load_membership(env, who);
+        if let Some(index) = teams.first_index_of(team_id) {
+            teams.remove(index);
+        }
+        storage::save_membership(env, who, &teams);
+    }
+
+    /// Refuses once entries are frozen, and says when that is.
+    //
+    // The phase alone is not enough. It only moves when somebody calls
+    // `advance_phase`, and in the gap after the deadline a team would still be
+    // able to rearrange who gets paid for an entry nobody can change.
+    fn require_before_freeze(env: &Env) -> Result<u64, Error> {
+        let state = storage::load_state(env)?;
+        if state.phase != Phase::Open {
+            return Err(Error::WrongPhase);
+        }
+
+        let closes_at = state.schedule.submission_closes_at;
+        if env.ledger().timestamp() > closes_at {
+            return Err(Error::DeadlinePassed);
+        }
+
+        Ok(closes_at)
+    }
+
+    /// Puts a split in force if everybody has signed it, and otherwise keeps
+    /// it waiting.
+    fn record_signatures(env: &Env, team: &Team, proposal: &SplitProposal) {
+        if !proposal.is_unanimous(team) {
+            storage::save_split_proposal(env, team.id, proposal);
+            return;
+        }
+
+        let split = TeamSplit {
+            proposal: proposal.id,
+            agreed_at: env.ledger().timestamp(),
+            shares: proposal.shares.clone(),
+        };
+
+        storage::save_team_split(env, team.id, Some(&split));
+        storage::clear_split_proposal(env, team.id);
+        events::split_agreed(env, team.id, &split);
     }
 
     /// What has to be in the vault before the hackathon may open: the prize

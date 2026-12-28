@@ -21,6 +21,7 @@ mod ranked;
 mod registration;
 mod settlement;
 mod setup;
+mod shares;
 mod sponsorship;
 mod strict;
 mod strict_reveal;
