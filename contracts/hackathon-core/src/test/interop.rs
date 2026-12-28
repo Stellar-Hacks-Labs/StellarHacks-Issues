@@ -55,6 +55,48 @@ fn hex_of(bytes: &Bytes) -> StdString {
 /// things. A digest that moved while the bytes did not would mean the hashing
 /// changed; bytes that moved mean the type itself did, and that is the change
 /// that silently invalidates every constitution already locked on chain.
+/// Write the shared digests when regenerating after a deliberate type change.
+///
+/// Run with `cargo test -p hackathon-core dump_shared_fixtures -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn dump_shared_fixtures() {
+    use std::fs;
+    use std::path::PathBuf;
+
+    let env = Env::default();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let constitution = canonical_constitution(&env);
+    let metadata = sample_metadata(&env, symbol_short!("payments"));
+
+    fs::write(
+        root.join("constitution.xdr.hex"),
+        std::format!("{}\n", hex_of(&constitution.clone().to_xdr(&env))),
+    )
+    .unwrap();
+    fs::write(
+        root.join("constitution.sha256"),
+        std::format!(
+            "{}\n",
+            hex(&hash_constitution(&env, &constitution).to_array())
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("submission.xdr.hex"),
+        std::format!("{}\n", hex_of(&metadata.clone().to_xdr(&env))),
+    )
+    .unwrap();
+    fs::write(
+        root.join("submission.sha256"),
+        std::format!(
+            "{}\n",
+            hex(&hash_submission_metadata(&env, &metadata).to_array())
+        ),
+    )
+    .unwrap();
+}
+
 #[test]
 fn the_canonical_constitution_serializes_to_the_bytes_both_languages_expect() {
     let env = Env::default();

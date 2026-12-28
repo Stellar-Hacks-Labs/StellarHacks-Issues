@@ -12,6 +12,8 @@ import { deploy, send, type Sent } from "../../lib/send";
 import { PRIZE_ASSETS } from "../../lib/money";
 import { feeBpsForPrize } from "../../lib/organizing";
 import { proveAddressHex } from "../../lib/wallet";
+import type { ownedTemplate } from "../../lib/owned-template";
+import { reviewed } from "../../lib/template";
 import { rulesFor } from "../../lib/rules";
 import { symbolOf, titleOf } from "../../lib/words";
 import { guidanceFrom, readGuidance } from "../../lib/guidance";
@@ -79,6 +81,7 @@ export function Wizard({
   feeBps: grantedFeeBps,
   userId,
   editing = null,
+  source = null,
 }: {
   feeBps: number;
   userId: string;
@@ -92,10 +95,12 @@ export function Wizard({
    * kind of drift nobody finds until it is permanent.
    */
   editing?: string | null;
+  source?: Awaited<ReturnType<typeof ownedTemplate>>;
 }) {
   const { wallet, known, wrongNetwork } = useWallet();
   const router = useRouter();
 
+  const [approval, setApproval] = useState<string | null>(null);
   const [asset, setAsset] = useState("");
   const [tracks, setTracks] = useState<Track[]>([blankTrack()]);
   const [judges, setJudges] = useState<string[]>([""]);
@@ -136,6 +141,7 @@ export function Wizard({
     liveUrl: "optional",
     pitchDeck: "optional",
     deployedContract: "optional",
+    requireVerifiedRepository: false,
   });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Sent | null>(null);
@@ -438,11 +444,26 @@ export function Wizard({
     restoring a local copy over them would show somebody rules the contract does
     not hold.
   */
-  const kept = `stelhacks.create.draft.${userId}`;
+  const kept = `stelhacks.create.draft.${userId}${source ? "." + source.contract : ""}`;
   const [restored, setRestored] = useState(editing !== null);
 
   useEffect(() => {
     if (editing !== null) {
+      return;
+    }
+
+    if (source) {
+      const fields = source.fields;
+      setTracks(fields.tracks);
+      setCommunityBps(fields.communityBps);
+      setRequires(fields.requires);
+      setRulesText(source.text);
+      setSettlementDelay(fields.settlementDelay);
+      setOpenRegistration(fields.openRegistration);
+      setVisibility(asVisibility(fields.visibility));
+      setSponsorship(fields.sponsorship);
+      setAllowance(closestAllowance(fields.extensions));
+      setRestored(true);
       return;
     }
 
@@ -517,12 +538,12 @@ export function Wizard({
     }
 
     setRestored(true);
-  }, [editing, kept]);
+  }, [editing, kept, source]);
 
   useEffect(() => {
     /* Not before the restore has run, or the first render would write the empty
        defaults over the draft it is about to load. */
-    if (!restored || editing !== null) {
+    if (source || !restored || editing !== null) {
       return;
     }
 
@@ -556,6 +577,7 @@ export function Wizard({
          stops surviving a reload. */
     }
   }, [
+    source,
     restored,
     editing,
     kept,
@@ -593,7 +615,12 @@ export function Wizard({
   const guidance = useMemo(() => guidanceFrom(priced), [priced]);
   const visibilityConflictsWithVote = visibility === 2 && communityBps > 0;
 
+  const review = JSON.stringify({ dates, asset, tracks, priced, rulesText, judges, allowance, requires,
+    visibility, settlementDelay, communityBps, openRegistration, sponsorship });
+  const approved = !source || (reviewed(review, approval, source.owner, wallet?.address)
+    && judges.filter((a) => a.length === 56).length >= source.fields.quorum);
   const ready =
+    approved &&
     platformFee !== null &&
     name.trim().length > 0 &&
     asset.length === 56 &&
@@ -618,7 +645,7 @@ export function Wizard({
     /* The fee is checked here as well as in `ready`, because this is the guard
        that makes the draft below well typed rather than the one that greys out
        a button. */
-    if (wallet === null || platformFee === null || !guidance.ok) {
+    if (!approved || wallet === null || platformFee === null || !guidance.ok) {
       return;
     }
 
@@ -664,8 +691,8 @@ export function Wizard({
 
         return named.length > 0 ? named : [{ address: wallet.address, tracks: [] }];
       })(),
-      judgeQuorum: 1,
-      missingJudgeFallback: { kind: "exclude" },
+      judgeQuorum: source?.fields.quorum ?? 1,
+      missingJudgeFallback: source?.fields.fallback ?? { kind: "exclude" },
       communityBps,
       visibility,
       schedule: {
@@ -681,10 +708,11 @@ export function Wizard({
          and the one somebody would be surprised to find switched off. */
       requires,
       openRegistration,
-      multiTeamAllowed: false,
-      maxTeamSize: 5,
+      multiTeamAllowed: source?.fields.multiTeamAllowed ?? false,
+      maxTeamSize: source?.fields.maxTeamSize ?? 5,
       settlementDelay,
-      extensions: {
+      extensions: source && allowance === closestAllowance(source.fields.extensions)
+        ? source.fields.extensions : {
         times: EXTENSION_ALLOWANCES[allowance]!.times,
         seconds: EXTENSION_ALLOWANCES[allowance]!.seconds,
       },
@@ -1391,6 +1419,31 @@ export function Wizard({
                 rule={requires.deployedContract}
                 onChange={(next) => setRequires({ ...requires, deployedContract: next })}
               />
+
+              <label className="mt-3 flex items-start gap-3 rounded-[0.75rem] border border-rule px-4 py-3">
+                <input
+                  type="checkbox"
+                  checked={requires.requireVerifiedRepository}
+                  onChange={(event) =>
+                    setRequires({
+                      ...requires,
+                      requireVerifiedRepository: event.target.checked,
+                    })
+                  }
+                  className="mt-1 size-4 accent-ink"
+                />
+                <span className="grid gap-1">
+                  <span className="text-[1rem] font-medium text-ink">
+                    Require a verified GitHub repository
+                  </span>
+                  <span className="text-[0.875rem] leading-relaxed text-ink-soft">
+                    Off by default: submissions still show a verification badge.
+                    Turn this on to refuse entries whose repository is not owned
+                    or collaborated on by a team member with a linked GitHub
+                    account.
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 
@@ -1479,6 +1532,27 @@ export function Wizard({
           <p className="tabular text-right text-[1.75rem]">{figure(deposit)}</p>
         </div>
       </section>
+
+      {source && (
+        <section className="space-y-3 rounded-xl border p-4">
+          <h2>Compare with the completed hackathon</h2>
+          <p>Source {source.contract}. Dates start fresh. Enter new prizes and judges.
+            The original judge quorum is {source.fields.quorum}. Connect the original organizer wallet to continue.</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div><h3>Original rules and prizes in smallest units</h3>
+              <pre className="whitespace-pre-wrap break-words text-sm">{JSON.stringify({
+                ...source.fields, rules: source.text, datesUTCSeconds: source.previousDates,
+                prizes: source.previousPrizes,
+              }, null, 2)}</pre></div>
+            <div><h3>New draft and local dates</h3>
+              <pre className="whitespace-pre-wrap break-words text-sm">{JSON.stringify(JSON.parse(review), null, 2)}</pre></div>
+          </div>
+          <label><input type="checkbox" checked={approval === review}
+            onChange={(event) => setApproval(event.target.checked ? review : null)} />
+            I reviewed the new dates and prize table before creation.
+          </label>
+        </section>
+      )}
 
       {/* Centred under the column rather than pinned to its left edge, so the
           last thing on a long centred form is where the eye already is. */}
