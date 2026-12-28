@@ -87,6 +87,22 @@ export {
   type SurplusRoute,
 } from "./surplus.js";
 export {
+  checkReceipt,
+  receiptFor,
+  totalsFor,
+  traceSponsor,
+  traceSponsorship,
+  type PayoutRecord,
+  type PrizePlace,
+  type ReceiptProblem,
+  type SponsorReceipt,
+  type SponsorTotals,
+  type SponsorshipRecord,
+  type SponsorshipTrace,
+  type TraceRoute,
+  type TracedLeg,
+} from "./sponsorship-trace.js";
+export {
   CREDENTIAL_DOMAIN,
   CREDENTIAL_VERSION,
   canonicalCredential,

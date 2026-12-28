@@ -93,7 +93,7 @@ export default async function Hackathon({
         partial={partial}
       />
 
-      <Tabs at={at} counts={{ projects, hackers }} lang={asked} />
+      <Tabs at={at} counts={{ projects, hackers }} lang={asked} slug={slug} />
 
       {at === "details" && <Details hackathon={hackathon} content={content} lang={shown} />}
 
